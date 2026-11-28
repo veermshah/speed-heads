@@ -1,0 +1,26 @@
+# ADR-002: Train with vLLM speculators, offline hidden states, EAGLE-3 recipe v0
+
+- Status: proposed (Research Engineer, Tech Lead), 2026-11-28
+- Details and sources: [docs/research/eagle3-recipe.md](../research/eagle3-recipe.md)
+
+## Decision
+
+1. **Framework: vLLM speculators 0.9.0** (Apache-2.0). It extracts hidden states with the same vLLM build we benchmark, writes checkpoints vLLM loads natively with `"method": "eagle3"` (including EAGLE 3.1 fields), and its trainer is pure Python, so the Spark's aarch64 CPU is not a risk. SpecForge (SGLang only, SGLang-format export, Mooncake), TorchSpec (Ray, Mooncake, multi-GPU) and the original EAGLE repo (unmaintained) were rejected.
+2. **Engine pin: vLLM 0.34.0** (aarch64 wheel, CUDA arch list covers GB10). speculators and vLLM pin different torch versions, so they get separate venvs (`env/`).
+3. **Recipe v0:** one decoder layer at width 7168 (~1.04B trainable params), taps at vLLM layers `[2, 26, 49]` plus the final layer for the teacher, 32K draft vocab by frequency on our regenerated tokens, TTT 7 with 0.8 decay, KL loss, AdamW at 1e-4 with cosine decay, 8192-token packing, 3 epochs. speculators' defaults differ (TTT 3, Muon, lr 1e-3, extra norms), so every flag is explicit in `scripts/train/train_eagle3.sh`.
+4. **Data path:** our own regeneration script stores exact token ids, converted to speculators' token-level rows (`input_ids`, `loss_mask`), so `prepare-data` skips chat-template re-rendering.
+5. **Offline hidden states**, if the Spark has about 3 TB free (57 KB per token, 2.9 TB for 50M tokens). Otherwise a 25 to 30M-token v0 or online mode.
+6. **EAGLE 3.1 ablation:** three arms (paper EAGLE-3, speculators default, EAGLE 3.1) on a ~64K-sample subset, one epoch each, before the full run.
+
+## Consequences
+
+- **No tree drafting.** vLLM removed EAGLE tree drafting after v0.20 and now verifies one chain per request. "Tree settings" in the original plan become: draft length k (1 to 7) and a per-batch-size schedule via `num_speculative_tokens_per_batch_size`. Tree verification in vLLM is an open area (PR #64844) and a possible later upstream contribution.
+- **Layer numbering trap.** SpecForge/SGLang count layers one lower than vLLM. We always write vLLM numbering, and the runbook checks vLLM's startup line "Using Eagle3 auxiliary layers from config" against the training config.
+- **Equality is not bit-guaranteed** on current vLLM (RFC #54506). ADR-003's protocol (batch-invariant mode, noise floor, near-tie analysis) applies.
+- **Spark time is dominated by response regeneration**, not training: roughly 70 h at an estimated 120 tok/s, versus ~18 h for hidden-state extraction and ~12 h per training epoch. All estimates assume ~50 TFLOPS effective BF16 on GB10 and are re-measured in the day-1 smoke test.
+- **Calibration:** a public EAGLE-3 head for Qwen3-32B in vLLM accepts 2.15 to 2.49 tokens per step at k=3. Our 2x bar at batch 1 on the Spark needs about 2.2 at k=3 (bandwidth estimate), and an H100 with an FP8 target needs about 2.5 to 2.9.
+
+## Open
+
+- speculators has no gradient-clipping flag in its CLI docs; the paper uses 0.5. Check the trainer code before the full run.
+- Whether vLLM uses the target's embedding if we drop speculators' saved copy (2.4 GB). Keep it until verified.

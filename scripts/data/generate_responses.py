@@ -99,7 +99,7 @@ def main() -> None:
                 s["turns"].append(
                     {
                         "input_text": prompt,
-                        "input_len": len(o.prompt_token_ids),
+                        "input_token_ids": list(o.prompt_token_ids),
                         "output_token_ids": list(c.token_ids),
                         "output_text": c.text,
                         "finish_reason": c.finish_reason,

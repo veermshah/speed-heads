@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 from speed_heads.runlog import RunMeta, read_jsonl
@@ -38,9 +39,16 @@ def main() -> None:
     p.add_argument("--max-model-len", type=int, default=16384)
     p.add_argument("--gpu-memory-utilization", type=float, default=0.85)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument(
+        "--batch-invariant",
+        action="store_true",
+        help="set VLLM_BATCH_INVARIANT=1 (equality runs only; slower)",
+    )
     p.add_argument("--out", required=True)
     args = p.parse_args()
 
+    if args.batch_invariant:
+        os.environ["VLLM_BATCH_INVARIANT"] = "1"
     from vllm import LLM, SamplingParams
 
     rows = read_jsonl(args.prompts)

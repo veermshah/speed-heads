@@ -37,9 +37,9 @@ Training an EAGLE-3 head is not new: the EAGLE-3 paper (arXiv 2503.01840), SpecF
 | # | Milestone | Done when | Spark use |
 |---|---|---|---|
 | M0 | Model pick + repo | Veer picks; private repo `speed-heads` with CI, pinned deps, ADR-001 (model), roles docs | none |
-| M1 | Data | ~50K prompts (chat, code, math) with target-regenerated responses and licenses logged; dataset card | **Exclusive, est. 2 to 4 days** (target generation; measured in a day-1 smoke test) |
-| M2 | Head v0 | EAGLE-3 head trained with the official recipe; acceptance length logged to W&B | **Exclusive, est. 2 to 3 days** (online training keeps target in memory) |
-| M3 | Tuning | Sweep draft length (3 to 7) and tree settings; EAGLE 3.1 ablation | Shared, short runs |
+| M1 | Data | ~50K prompts (chat, code, math) with target-regenerated responses and licenses logged; dataset card | **Exclusive, est. ~3 days** (regeneration, ~70 h at an estimated 120 tok/s; measured in a day-1 smoke test) |
+| M2 | Head v0 | EAGLE-3 head trained with the official recipe via vLLM speculators; acceptance length logged to W&B | **Exclusive ~18 h** (hidden-state extraction), then training ~12 h per epoch (~40 GB, can share) |
+| M3 | Tuning | Sweep draft length (1 to 7) and a per-batch-size schedule (vLLM no longer supports EAGLE tree drafting, ADR-002); EAGLE 3.1 ablation | Shared, short runs |
 | M4 | Benchmarks | MT-Bench, HumanEval, GSM8K at batch 1, 4, 16 on Spark and H100; greedy equality 100%; tables generated from logs | Spark: ~1 day. H100: one rental of a few hours (ask first, est. under $25) |
 | M5 | Upstream | vLLM recipe/docs PR (and Flint model PR if we do Flint), reviewed and shown to Veer before opening | none |
 | M6 | Write-up | README, HF model card, blog post with charts; publish when Veer says | none |

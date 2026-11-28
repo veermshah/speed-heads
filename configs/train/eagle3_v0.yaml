@@ -1,0 +1,23 @@
+# EAGLE-3 head v0 for Nanbeige4.3-33B. Recipe: docs/research/eagle3-recipe.md (ADR-002).
+# speculators' defaults differ from the paper recipe (TTT 3, Muon, lr 1e-3, extra norms),
+# so every flag below is passed explicitly by scripts/train/train_eagle3.sh.
+verifier: Nanbeige/Nanbeige4.3-33B
+target_layer_ids: [2, 26, 49]   # vLLM numbering: residual stream after i decoder layers
+draft_vocab_size: 32000
+num_layers: 1
+ttt_steps: 7                    # must be >= the largest num_speculative_tokens we serve
+ttt_step_loss_decay: 0.8
+loss_fn: kl_div
+optimizer: adamw
+lr: 1.0e-4
+scheduler_type: cosine
+scheduler_warmup_ratio: 0.015
+total_seq_len: 8192
+epochs: 3
+seed: 0
+logger: wandb
+# Ablation arms on a ~64K-sample subset (1 epoch):
+#   A paper EAGLE-3:       --no-norm-before-fc --no-norm-output
+#   B speculators default: --norm-before-fc --norm-output
+#   C EAGLE 3.1:           --no-norm-before-fc --fc-norm --norm-output
+arm: A

@@ -10,7 +10,10 @@ Claim to verify: with greedy decoding, the EAGLE-3 run produces exactly the toke
 - Exact arithmetic guarantees this. Real kernels do not: the verification pass scores k+1 tokens at once with different GEMM shapes and attention splits than single-token decode, and batching changes reduction order. A position where the top two tokens are almost tied can flip, and every later token then differs.
 - Method: for every benchmark prompt at every batch size, dump token ids from the baseline and from each speculative config with temperature 0, same seed, same max_tokens, same precision. Compare with `sh-check-equality`.
 - Headline number is the strict exact-match rate. Every mismatch is listed with its position and the baseline's top-1 vs top-2 logprob gap; gaps under 1e-3 are labeled near-tie. We do not hide or round them.
-- Where the pinned vLLM version offers a batch-invariant or deterministic mode, run the equality suite a second time with it on, to separate kernel-shape effects from real bugs. A mismatch that is not a near-tie blocks publishing.
+- Run the equality suite with `VLLM_BATCH_INVARIANT=1` (vLLM 0.34.0, beta), which removes batch-composition effects but not verify-vs-decode differences (open RFC #54506). Speed runs stay in the default mode.
+- Noise floor: also compare baseline at batch 1 against baseline at batch 16, with no speculation. Divergence there shows how much is plain floating-point behavior.
+- A mismatch that is not a near-tie blocks publishing.
+- Never use the lossy `fly` or benchmark-only `synthetic` rejection samplers in any published run.
 
 ## Throughput and latency
 
