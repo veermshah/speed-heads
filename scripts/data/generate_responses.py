@@ -64,16 +64,22 @@ def main() -> None:
         quantization=args.quantization,
     )
     meta = RunMeta(kind="generate_responses", config=vars(args), seed=args.seed).to_dict()
-    out.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2, default=str))
+    out.with_name(f"{out.stem}.meta.{meta['run_id']}.json").write_text(
+        json.dumps(meta, indent=2, default=str)
+    )
+    headroom = 64  # minimum generation budget for a turn to be worth running
 
-    def render(rec: dict, assistant: list[str]) -> str:
-        return tok.apply_chat_template(
-            messages_for_turn(rec, assistant),
-            tools=rec.get("tools"),
-            tokenize=False,
-            add_generation_prompt=True,
-            enable_thinking=thinking_for(rec),
-            preserve_thinking=False,
+    def render(rec: dict, assistant: list[str]) -> list[int]:
+        # Token ids straight from the chat template: no second BOS, no re-tokenization drift.
+        return list(
+            tok.apply_chat_template(
+                messages_for_turn(rec, assistant),
+                tools=rec.get("tools"),
+                tokenize=True,
+                add_generation_prompt=True,
+                enable_thinking=thinking_for(rec),
+                preserve_thinking=False,
+            )
         )
 
     for start in range(0, len(todo), args.chunk):
@@ -82,24 +88,35 @@ def main() -> None:
         t0, n_tokens = time.time(), 0
         max_turns = max(len(r["user_turns"]) for r in chunk)
         for turn in range(max_turns):
-            active = [s for s in state.values() if turn < len(s["rec"]["user_turns"])]
-            prompts = [render(s["rec"], s["assistant"]) for s in active]
+            active = []
+            for s in state.values():
+                if s.get("skipped") or turn >= len(s["rec"]["user_turns"]):
+                    continue
+                ids = render(s["rec"], s["assistant"])
+                if len(ids) > args.max_model_len - headroom:
+                    # Stop this conversation here; earlier turns are kept.
+                    s["skipped"] = f"turn {turn} context {len(ids)} tokens"
+                    continue
+                active.append((s, ids))
+            if not active:
+                break
+            prompts = [{"prompt_token_ids": ids} for _, ids in active]
             params = [
                 SamplingParams(
                     **sampling_for(s["rec"]),
-                    max_tokens=args.max_tokens,
+                    max_tokens=min(args.max_tokens, args.max_model_len - len(ids)),
                     seed=request_seed(args.seed, s["rec"]["id"], turn),
+                    skip_special_tokens=False,  # keep <think> tags in the history text
                 )
-                for s in active
+                for s, ids in active
             ]
             outs = llm.generate(prompts, params)
-            for s, prompt, o in zip(active, prompts, outs, strict=True):
+            for (s, ids), o in zip(active, outs, strict=True):
                 c = o.outputs[0]
                 s["assistant"].append(c.text)
                 s["turns"].append(
                     {
-                        "input_text": prompt,
-                        "input_token_ids": list(o.prompt_token_ids),
+                        "input_token_ids": ids,
                         "output_token_ids": list(c.token_ids),
                         "output_text": c.text,
                         "finish_reason": c.finish_reason,
@@ -117,6 +134,7 @@ def main() -> None:
                     "license": rec["license"],
                     "thinking": thinking_for(rec),
                     "turns": s["turns"],
+                    "skipped": s.get("skipped"),  # kept so a resume does not retry it
                 },
             )
         dt = time.time() - t0

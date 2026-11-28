@@ -54,7 +54,11 @@ sources:
     split: train
     prompt_field: "conversation_a[role=user][0].content[type=text].text"   # VERIFY
     turns: first_user
-    filters: {evaluation_order: 1, is_code: false, "category_tag.math_v0.1.math": false}
+    filters:
+      evaluation_order: 1
+      is_code: false
+      "category_tag.math_v0.1.math": false
+      "category_tag.criteria_v0.1.problem_solving": false   # keeps it disjoint from lmarena_reasoning
     domain: chat
     count: 6000
     thinking: mixed

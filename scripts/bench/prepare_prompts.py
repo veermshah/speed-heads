@@ -15,7 +15,13 @@ from pathlib import Path
 
 import yaml
 
-from speed_heads.bench.eval_prompts import gsm8k_items, humaneval_items, mtbench_items, render_items
+from speed_heads.bench.eval_prompts import (
+    gsm8k_items,
+    humaneval_items,
+    mtbench_items,
+    render_items,
+    text_matching_ids,
+)
 from speed_heads.runlog import RunMeta
 
 
@@ -37,9 +43,11 @@ def main() -> None:
     thinking = bool(mcfg["chat_template_kwargs"]["enable_thinking"])
 
     def render(messages, enable_thinking):
-        return tok.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=True, enable_thinking=enable_thinking
-        )
+        kw = dict(add_generation_prompt=True, enable_thinking=enable_thinking)
+        text = tok.apply_chat_template(messages, tokenize=False, **kw)
+        ids = tok.apply_chat_template(messages, tokenize=True, **kw)
+        # The server tokenizes text with special tokens; make sure that gives the same ids.
+        return text_matching_ids(text, tok.bos_token, lambda s: tok(s).input_ids, list(ids))
 
     ds = bcfg["datasets"]
     sets = {

@@ -72,3 +72,14 @@ def test_normalize_and_aggregate():
     assert aggregate_repeats(recs)["all_completed"] is False
     with pytest.raises(ValueError):
         aggregate_repeats([])
+
+
+def test_check_record():
+    from speed_heads.bench.vllm_cli import check_record
+
+    check_record({"all_completed": True, "num_drafts": 10}, speculative=True)
+    check_record({"all_completed": True}, speculative=False)
+    with pytest.raises(RuntimeError, match="no drafts"):
+        check_record({"all_completed": True, "num_drafts": 0}, speculative=True)
+    with pytest.raises(RuntimeError, match="completed"):
+        check_record({"all_completed": False, "completed": 70, "num_prompts": 80}, False)

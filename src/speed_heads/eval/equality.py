@@ -9,6 +9,10 @@ baseline token for token. In bf16 the verification pass runs different kernel sh
 than plain decoding, so a position where the top two tokens are nearly tied can flip.
 We report such flips separately as `near_tie`, but the headline number is the strict
 exact-match rate and every mismatch is listed.
+
+Choosing `tie_eps`: bf16 logits around 16 to 32 are spaced 0.125 apart, so kernel-level
+differences flip tokens whose gap is one or two of those steps. The default 0.25 is a
+starting point; calibrate it from the baseline batch-1 vs batch-16 noise-floor run.
 """
 
 from __future__ import annotations
@@ -63,6 +67,7 @@ class EqualityReport:
             "passed": self.passed,
             "near_tie_mismatches": self.near_tie_mismatches,
             "tie_eps": self.tie_eps,
+            "mismatch_gaps": sorted(m.top2_gap for m in self.mismatches if m.top2_gap is not None),
             "missing_in_candidate": self.missing_in_candidate,
             "extra_in_candidate": self.extra_in_candidate,
             "mismatches": [asdict(m) for m in self.mismatches],
@@ -79,8 +84,13 @@ def first_divergence(a: list[int], b: list[int]) -> int | None:
     return None
 
 
+DEFAULT_TIE_EPS = 0.25
+
+
 def compare_runs(
-    baseline: list[dict[str, Any]], candidate: list[dict[str, Any]], tie_eps: float = 1e-3
+    baseline: list[dict[str, Any]],
+    candidate: list[dict[str, Any]],
+    tie_eps: float = DEFAULT_TIE_EPS,
 ) -> EqualityReport:
     base = {r["id"]: r for r in baseline}
     cand = {r["id"]: r for r in candidate}

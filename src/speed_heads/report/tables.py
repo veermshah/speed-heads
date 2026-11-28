@@ -1,8 +1,9 @@
 """Results tables generated from benchmark logs.
 
 Every row in a published table comes from a JSONL record written by a benchmark run.
-Speedup is computed against the baseline (no speculation) record that matches on
-hardware, dataset, batch size and the base model's precision. A row without a
+Speedup is computed against the baseline (no speculation) record that matches on every
+setting that changes the work done: hardware, dataset, batch size, precision, served
+model and revision, output length, prompt count, prompt-file hash and vLLM version. A row without a
 matching baseline is reported with no speedup rather than silently dropped.
 """
 
@@ -11,7 +12,18 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-MATCH_KEYS = ("hardware", "dataset", "batch_size", "precision")
+MATCH_KEYS = (
+    "hardware",
+    "dataset",
+    "batch_size",
+    "precision",
+    "model",
+    "revision",
+    "output_len",
+    "num_prompts",
+    "prompt_set_sha",
+    "vllm_version",
+)
 
 
 def _key(r: dict[str, Any]) -> tuple:

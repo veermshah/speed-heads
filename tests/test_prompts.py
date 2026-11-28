@@ -179,3 +179,16 @@ def test_row_passes_operators():
     assert not row_passes(row, {"src_in": ["gsm8k"]})
     assert row_passes(row, {"any_of": {"tag.math_v0.1.math": True, "nope": 1}})
     assert row_passes(row, {"x": None})
+
+
+def test_same_conversation_not_used_by_two_sources():
+    prompts, _ = build_prompt_set(MixConfig.from_dict(cfg_dict()), loader)
+    firsts = [p["user_turns"][0] for p in prompts if p["source"].startswith("chat")]
+    assert len(firsts) == len(set(firsts))
+
+
+def test_wrong_tools_path_fails_loudly():
+    d = cfg_dict()
+    d["sources"][3]["tools_field"] = "tool_specs"  # wrong column
+    with pytest.raises(ValueError, match="tools_field"):
+        build_prompt_set(MixConfig.from_dict(d), loader)

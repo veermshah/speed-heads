@@ -6,7 +6,8 @@ head learns the target's own output distribution.
 
 Sampling is deterministic: each row that passes the filters gets the key
 sha256(seed, source name, row index), and the lowest keys win. The same config and
-dataset revisions always give the same prompts, whatever order the rows stream in.
+dataset revisions always give the same prompts. Keys use the row index, so the dataset
+revision must be pinned (see the lock file) for runs to be reproducible.
 Only a bounded number of candidates is kept in memory, so multi-million-row sources
 can be streamed.
 """
@@ -56,6 +57,7 @@ class Source:
     thinking: str = "on"  # on | off | mixed (chat-template setting used at generation)
     min_chars: int = 8
     max_chars: int = 16000
+    max_context_chars: int = 48000  # system prompt + tool definitions
     oversample: float = 2.0
 
 
@@ -182,6 +184,9 @@ class SourceStats:
     turns: int = 0
     duplicate: int = 0
     contaminated: int = 0
+    context_too_long: int = 0
+    missing_system: int = 0
+    missing_tools: int = 0
     selected: int = 0
     per_bucket: dict[str, int] = field(default_factory=dict)
 
@@ -210,6 +215,7 @@ def select_from_source(
     seed: int,
     decon: Decontaminator | None,
     seen: set[str],
+    max_missing_fraction: float = 0.5,
 ) -> tuple[list[dict[str, Any]], SourceStats]:
     stats = SourceStats()
     f = src.filters
@@ -251,6 +257,12 @@ def select_from_source(
         if not all(min_chars <= len(t) <= max_chars for t in ex.user_turns):
             stats.length += 1
             continue
+        context = (
+            len(ex.system or "") + len(json.dumps(ex.tools)) if ex.tools else len(ex.system or "")
+        )
+        if context > src.max_context_chars:
+            stats.context_too_long += 1
+            continue
         bucket = _bucket(row, src.quota)
         if bucket not in heaps:
             stats.filtered += 1
@@ -270,13 +282,17 @@ def select_from_source(
             if got == need:
                 break
             norm = " || ".join(normalize(t) for t in ex.user_turns)
-            if norm in seen:
+            first = normalize(ex.user_turns[0])
+            if norm in seen or first in seen:
                 stats.duplicate += 1
                 continue
             if decon is not None and any(decon.is_contaminated(t) for t in _texts(ex)):
                 stats.contaminated += 1
                 continue
             seen.add(norm)
+            seen.add(first)
+            stats.missing_system += int(bool(src.system_field) and ex.system is None)
+            stats.missing_tools += int(bool(src.tools_field) and ex.tools is None)
             got += 1
             chosen.append(
                 {
@@ -301,6 +317,15 @@ def select_from_source(
                 f"(raise oversample or loosen filters)"
             )
     stats.selected = len(chosen)
+    for name, configured, missing in (
+        ("system_field", src.system_field, stats.missing_system),
+        ("tools_field", src.tools_field, stats.missing_tools),
+    ):
+        if configured and missing > max_missing_fraction * stats.selected:
+            raise ValueError(
+                f"source {src.name}: {name} {configured!r} is empty for {missing} of "
+                f"{stats.selected} selected rows; check the path"
+            )
     return chosen, stats
 
 

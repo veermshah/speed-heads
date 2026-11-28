@@ -40,3 +40,16 @@ def test_render_items():
     ]
     with pytest.raises(ValueError):
         render_items([{"id": "x", "user": "a"}, {"id": "x", "user": "b"}], fake_render, True, 1)
+
+
+def test_text_matching_ids_strips_duplicate_bos():
+    from speed_heads.bench.eval_prompts import text_matching_ids
+
+    def encode(s):  # a tokenizer that always prepends BOS (id 1); "<s>" is also id 1
+        return [1] + [1 if p == "<s>" else len(p) for p in s.replace("<s>", " <s> ").split()]
+
+    ref = [1, 5]
+    assert text_matching_ids("<s>hello", "<s>", encode, ref) == "hello"
+    assert text_matching_ids("hello", "<s>", encode, ref) == "hello"
+    with pytest.raises(ValueError):
+        text_matching_ids("bye", "<s>", encode, ref)

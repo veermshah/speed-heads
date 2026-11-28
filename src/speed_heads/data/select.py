@@ -61,9 +61,15 @@ def _apply_bracket(items: list[Any], spec: str) -> list[Any]:
     if "=" in spec:
         k, v = spec.split("=", 1)
         want = _coerce(v)
+
+        def match(x: Any) -> bool:
+            if not isinstance(x, Mapping) or k not in x:
+                return False
+            return x[k] == want or str(x[k]) == v
+
         for it in items:
             seq = it if isinstance(it, list | tuple) else [it]
-            out.extend(x for x in seq if isinstance(x, Mapping) and x.get(k) == want)
+            out.extend(x for x in seq if match(x))
         return out
     idx = int(spec)
     # Index into the list of matches produced by the previous bracket, or into a list value.
@@ -96,21 +102,20 @@ def select(row: Any, path: str) -> list[Any]:
         if not m:
             raise ValueError(f"bad path segment {parts[i]!r} in {path!r}")
         key, brackets = m.group("key"), _BRACKET.findall(m.group("brackets"))
-        if key:
-            nxt, step = [], 1
-            plain = not brackets
+        if key and not brackets:
+            # Dotted keys can span several path parts, and different objects (mixed
+            # schemas) may match different spans, so finish each object's path separately.
+            out: list[Any] = []
             for obj in current:
-                if plain:
-                    val, j = _get_key(obj, parts, i)
-                    step = j - i
-                else:
-                    val, _ = _get_key(obj, [key], 0)
-                if val is not _MISSING:
-                    nxt.append(val)
-            current = nxt
-            i += step if plain else 1
-        else:
-            i += 1
+                val, j = _get_key(obj, parts, i)
+                if val is _MISSING:
+                    continue
+                rest = ".".join(parts[j:])
+                out.extend(select(val, rest) if rest else [val])
+            return out
+        if key:
+            current = [v for v in (_get_key(o, [key], 0)[0] for o in current) if v is not _MISSING]
+        i += 1
         for spec in brackets:
             current = _apply_bracket(current, spec)
         if not current:

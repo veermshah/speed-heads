@@ -12,6 +12,7 @@ later from the log with `sh-make-tables`.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import time
@@ -23,11 +24,12 @@ import yaml
 from speed_heads.bench.vllm_cli import (
     aggregate_repeats,
     bench_command,
+    check_record,
     normalize_result,
     serve_command,
     speculative_config,
 )
-from speed_heads.runlog import RunMeta, append_jsonl
+from speed_heads.runlog import RunMeta, append_jsonl, package_versions
 
 
 def wait_healthy(port: int, proc: subprocess.Popen, timeout_s: int = 1800) -> None:
@@ -63,6 +65,8 @@ def expand_methods(methods: list[dict], head: str | None) -> list[tuple[dict, in
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--hardware", required=True)
+    # For hardware with precision fp8, pass the FP8 checkpoint (fp8_hf_id in the model config)
+    # as --model; the model id is part of the record, so mixed runs cannot be compared.
     p.add_argument("--model", required=True)
     p.add_argument("--revision", default=None)
     p.add_argument("--head", default=None, help="EAGLE-3 head path or HF id")
@@ -79,6 +83,7 @@ def main() -> None:
     Path(args.raw_dir).mkdir(parents=True, exist_ok=True)
     hw = cfg["hardware"][args.hardware]
     max_batch = max(cfg["batch_sizes"])
+    vllm_version = package_versions(("vllm",)).get("vllm")
     for method, k in expand_methods(cfg["methods"], args.head):
         label = method["method"] if k is None else f"{method['method']}-k{k}"
         if args.only and label not in args.only:
@@ -95,58 +100,79 @@ def main() -> None:
             revision=args.revision,
         )
         print(f"[{label}] starting: {' '.join(cmd)}", flush=True)
-        log = open(Path(args.raw_dir).joinpath(f"{args.hardware}-{label}.serve.log"), "w")  # noqa: SIM115
-        proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
-        try:
-            wait_healthy(args.port, proc)
-            for ds_name, ds in cfg["datasets"].items():
-                path = str(Path(args.prompts_dir) / f"{ds_name}.jsonl")
-                for b in cfg["batch_sizes"]:
-                    reps = []
-                    for rep in range(cfg["repeats"]):
-                        fname = f"{args.hardware}-{label}-{ds_name}-b{b}-r{rep}.json"
-                        bcmd = bench_command(
-                            args.model,
-                            port=args.port,
-                            dataset_path=path,
-                            num_prompts=ds["n"],
-                            output_len=ds["max_tokens"],
-                            concurrency=b,
-                            warmups=cfg["warmup_requests"],
-                            seed=cfg["seed"],
-                            result_dir=args.raw_dir,
-                            result_filename=fname,
-                            label=label,
-                        )
-                        subprocess.run(bcmd, check=True)
-                        raw = json.loads((Path(args.raw_dir) / fname).read_text())
-                        ctx = {
-                            "hardware": args.hardware,
-                            "precision": hw["precision"],
-                            "dataset": ds_name,
-                            "batch_size": b,
-                            "method": method["method"],
-                            "num_speculative_tokens": k,
-                            "num_prompts": ds["n"],
-                            "raw_file": fname,
-                        }
-                        reps.append(normalize_result(raw, ctx))
-                    rec = aggregate_repeats(reps)
-                    rec["meta"] = RunMeta(
-                        kind="bench",
-                        config={"matrix": cfg, "serve_cmd": cmd, "bench_cmd": bcmd},
-                        seed=cfg["seed"],
-                    ).to_dict()
-                    append_jsonl(args.out, rec)
-                    print(
-                        f"[{label}] {ds_name} b={b}: {rec['output_tok_s']:.1f} tok/s, "
-                        f"accept={rec.get('acceptance_length')}",
-                        flush=True,
-                    )
-        finally:
-            proc.terminate()
-            proc.wait(timeout=120)
-            log.close()
+        log_path = Path(args.raw_dir) / f"{args.hardware}-{label}.serve.log"
+        with log_path.open("w") as log:
+            proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                try:
+                    wait_healthy(args.port, proc)
+                except (RuntimeError, TimeoutError) as e:
+                    if method.get("optional"):
+                        print(f"[{label}] skipped, server did not start: {e} (see {log_path})")
+                        continue
+                    raise
+                run_method(args, cfg, hw, method, k, label, cmd, vllm_version)
+            finally:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=120)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+
+
+def run_method(args, cfg, hw, method, k, label, cmd, vllm_version) -> None:
+    for ds_name, ds in cfg["datasets"].items():
+        path = Path(args.prompts_dir) / f"{ds_name}.jsonl"
+        prompt_sha = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+        for b in cfg["batch_sizes"]:
+            reps = []
+            for rep in range(cfg["repeats"]):
+                fname = f"{args.hardware}-{label}-{ds_name}-b{b}-r{rep}.json"
+                bcmd = bench_command(
+                    args.model,
+                    port=args.port,
+                    dataset_path=str(path),
+                    num_prompts=ds["n"],
+                    output_len=ds["max_tokens"],
+                    concurrency=b,
+                    warmups=cfg["warmup_requests"],
+                    seed=cfg["seed"],
+                    result_dir=args.raw_dir,
+                    result_filename=fname,
+                    label=label,
+                )
+                subprocess.run(bcmd, check=True)
+                raw = json.loads((Path(args.raw_dir) / fname).read_text())
+                ctx = {
+                    "hardware": args.hardware,
+                    "precision": hw["precision"],
+                    "model": args.model,
+                    "revision": args.revision,
+                    "dataset": ds_name,
+                    "batch_size": b,
+                    "output_len": ds["max_tokens"],
+                    "num_prompts": ds["n"],
+                    "prompt_set_sha": prompt_sha,
+                    "vllm_version": vllm_version,
+                    "method": method["method"],
+                    "num_speculative_tokens": k,
+                    "raw_file": fname,
+                }
+                rec = normalize_result(raw, ctx)
+                check_record(rec, speculative=method["method"] != "baseline")
+                reps.append(rec)
+            rec = aggregate_repeats(reps)
+            rec["meta"] = RunMeta(
+                kind="bench",
+                config={"matrix": cfg, "serve_cmd": cmd, "bench_cmd": bcmd},
+                seed=cfg["seed"],
+            ).to_dict()
+            append_jsonl(args.out, rec)
+            print(
+                f"[{label}] {ds_name} b={b}: {rec['output_tok_s']:.1f} tok/s, "
+                f"accept={rec.get('acceptance_length')}",
+                flush=True,
+            )
 
 
 if __name__ == "__main__":

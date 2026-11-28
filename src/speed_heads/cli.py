@@ -43,7 +43,13 @@ def check_equality(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Compare greedy outputs of two runs token by token.")
     p.add_argument("--baseline", required=True)
     p.add_argument("--candidate", required=True)
-    p.add_argument("--tie-eps", type=float, default=1e-3)
+    p.add_argument(
+        "--tie-eps",
+        type=float,
+        default=0.25,
+        help="top-2 logprob gap below which a flip counts as a near-tie; calibrate from the "
+        "noise-floor run",
+    )
     p.add_argument("--out", help="write the full report as JSON")
     args = p.parse_args(argv)
 

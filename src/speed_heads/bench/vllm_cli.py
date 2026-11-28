@@ -134,6 +134,7 @@ def bench_command(
         "--label",
         label,
         "--save-result",
+        "--save-detailed",  # per-request outputs, for equality on the served path
         "--result-dir",
         result_dir,
         "--result-filename",
@@ -166,3 +167,14 @@ def aggregate_repeats(records: list[dict[str, Any]]) -> dict[str, Any]:
     if any(r.get("all_completed") is False for r in records):
         out["all_completed"] = False
     return out
+
+
+def check_record(rec: dict[str, Any], speculative: bool) -> None:
+    """Refuse results that would make a table wrong instead of silently logging them."""
+    if rec.get("all_completed") is False:
+        raise RuntimeError(
+            f"only {rec.get('completed')} of {rec.get('num_prompts')} requests completed "
+            f"({rec.get('raw_file')})"
+        )
+    if speculative and not rec.get("num_drafts"):
+        raise RuntimeError(f"speculative run produced no drafts ({rec.get('raw_file')})")

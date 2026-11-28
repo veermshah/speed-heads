@@ -50,3 +50,13 @@ def test_markdown_table_and_cli(tmp_path):
     lines = out.read_text().splitlines()
     assert "baseline" in lines[2] and "eagle3" in lines[3]  # baseline row first
     assert "| 2.10 |" in lines[3]
+
+
+def test_baseline_with_different_settings_is_not_used():
+    rows = add_speedups(
+        [
+            rec(method="baseline", output_tok_s=10.0, output_len=256),
+            rec(method="eagle3", num_speculative_tokens=3, output_tok_s=20.0, output_len=1024),
+        ]
+    )
+    assert rows[1]["speedup"] is None

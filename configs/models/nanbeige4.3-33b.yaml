@@ -33,5 +33,5 @@ sampling:
 # Existing drafters to compare against in the same vLLM build (only if vLLM loads them).
 baselines_to_compare:
   - hf_id: ProCreations/Nanbeige4.3-33B-DFlash2
-    method: dflash2
+    method: dflash  # vLLM method name; checkpoint is DFlash2
     note: card reports 1.76x batch-1 BF16 greedy on SGLang 0.5.21, RTX PRO 6000

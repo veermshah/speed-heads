@@ -60,3 +60,20 @@ def render_items(
         }
         for it in items
     ]
+
+
+def text_matching_ids(
+    text: str, bos_token: str | None, encode: Callable[[str], list[int]], reference: list[int]
+) -> str:
+    """Return prompt text that the server will tokenize to exactly `reference`.
+
+    /v1/completions tokenizes with special tokens added, so a template that already writes
+    the BOS token would get a second one. If that happens, drop the template's BOS text.
+    """
+    if encode(text) == reference:
+        return text
+    if bos_token and text.startswith(bos_token):
+        stripped = text[len(bos_token) :]
+        if encode(stripped) == reference:
+            return stripped
+    raise ValueError("rendered prompt does not tokenize to the chat-template token ids")

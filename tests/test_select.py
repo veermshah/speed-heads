@@ -41,3 +41,9 @@ def test_missing_paths_return_empty():
 def test_plain_fields_and_indices():
     assert select_one({"input": "hi"}, "input") == "hi"
     assert select_one({"a": [{"b": 3}]}, "a.0.b") == 3
+
+
+def test_mixed_schemas_and_string_values_in_filters():
+    rows = [{"a": {"b": 2}}, {"a.b": 1}]
+    assert select(rows, "[*].a.b") == [2, 1]
+    assert select_one({"t": [{"turn": "1", "x": "ok"}]}, "t[turn=1].x") == "ok"
