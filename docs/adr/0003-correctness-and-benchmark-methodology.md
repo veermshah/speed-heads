@@ -1,0 +1,29 @@
+# ADR-003: Correctness and benchmark methodology
+
+- Status: proposed
+- Owner: Eval Engineer (sign-off), Performance Engineer
+
+## Output equality
+
+Claim to verify: with greedy decoding, the EAGLE-3 run produces exactly the tokens the base model produces alone.
+
+- Exact arithmetic guarantees this. Real kernels do not: the verification pass scores k+1 tokens at once with different GEMM shapes and attention splits than single-token decode, and batching changes reduction order. A position where the top two tokens are almost tied can flip, and every later token then differs.
+- Method: for every benchmark prompt at every batch size, dump token ids from the baseline and from each speculative config with temperature 0, same seed, same max_tokens, same precision. Compare with `sh-check-equality`.
+- Headline number is the strict exact-match rate. Every mismatch is listed with its position and the baseline's top-1 vs top-2 logprob gap; gaps under 1e-3 are labeled near-tie. We do not hide or round them.
+- Where the pinned vLLM version offers a batch-invariant or deterministic mode, run the equality suite a second time with it on, to separate kernel-shape effects from real bugs. A mismatch that is not a near-tie blocks publishing.
+
+## Throughput and latency
+
+- Engine: one pinned vLLM version for every method, served with the OpenAI-compatible server, the same flags apart from `--speculative-config`.
+- Load: fixed client concurrency of 1, 4 and 16 (one request in flight per slot), 8 warm-up requests discarded, 3 repeats, median reported with min and max kept in the raw log.
+- Metrics: output tokens per second, TPOT, ITL, TTFT, end-to-end latency, and acceptance length from vLLM's spec-decode counters (difference of before and after snapshots).
+- Datasets: MT-Bench (80 first turns), HumanEval (164), GSM8K test (200 sampled with a fixed seed). All three are excluded from training data by exact and 13-gram decontamination.
+- Thinking mode on, matching how the model is served; max_tokens fixed per dataset so long reasoning traces do not dominate.
+- Speedup is always against the baseline with the same hardware, dataset, batch size and precision, computed by `sh-make-tables` from the logs. Nothing in a results table is typed by hand.
+- Each run log stores the seed, full config, config hash, git sha, package versions, GPU and CUDA version.
+
+## Fairness checks before publishing
+
+- Same prompts, same chat template, same max_tokens for every method.
+- The DFlash2 comparison uses its published checkpoint and the config its card recommends, noted in the table.
+- Report where EAGLE-3 loses (for example batch 16 on the H100), not only where it wins.
