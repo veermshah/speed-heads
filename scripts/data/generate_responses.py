@@ -1,0 +1,131 @@
+"""Regenerate every assistant turn with the target model (M1).
+
+    python scripts/data/generate_responses.py --model Nanbeige/Nanbeige4.3-33B \
+        --prompts data/prompts/mix-v0.jsonl --out data/gen/mix-v0.jsonl --limit 500   # smoke test
+
+Resumable: ids already in --out are skipped. Work is done in chunks so a crash loses at
+most one chunk. Each output row keeps, per assistant turn, the exact rendered input text
+and the generated token ids, so training does not depend on re-rendering the template.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from pathlib import Path
+
+from speed_heads.data.conversations import (
+    messages_for_turn,
+    request_seed,
+    sampling_for,
+    thinking_for,
+)
+from speed_heads.runlog import RunMeta, append_jsonl, read_jsonl
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--model", required=True)
+    p.add_argument("--revision", default=None)
+    p.add_argument("--prompts", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--max-tokens", type=int, default=6144, help="cap per assistant turn")
+    p.add_argument("--max-model-len", type=int, default=16384)
+    p.add_argument("--chunk", type=int, default=1000)
+    p.add_argument("--limit", type=int, default=None)
+    p.add_argument("--seed", type=int, default=1234)
+    p.add_argument("--gpu-memory-utilization", type=float, default=0.88)
+    p.add_argument("--max-num-seqs", type=int, default=128)
+    p.add_argument("--quantization", default=None, help="e.g. fp8 for faster generation")
+    args = p.parse_args()
+
+    from transformers import AutoTokenizer
+    from vllm import LLM, SamplingParams
+
+    records = read_jsonl(args.prompts)
+    if args.limit:
+        records = records[: args.limit]
+    out = Path(args.out)
+    done = {r["id"] for r in read_jsonl(out)} if out.exists() else set()
+    todo = [r for r in records if r["id"] not in done]
+    print(f"{len(done)} done, {len(todo)} to go", flush=True)
+
+    tok = AutoTokenizer.from_pretrained(
+        args.model, revision=args.revision, use_fast=False, trust_remote_code=True
+    )
+    llm = LLM(
+        model=args.model,
+        revision=args.revision,
+        seed=args.seed,
+        max_model_len=args.max_model_len,
+        max_num_seqs=args.max_num_seqs,
+        gpu_memory_utilization=args.gpu_memory_utilization,
+        quantization=args.quantization,
+    )
+    meta = RunMeta(kind="generate_responses", config=vars(args), seed=args.seed).to_dict()
+    out.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2, default=str))
+
+    def render(rec: dict, assistant: list[str]) -> str:
+        return tok.apply_chat_template(
+            messages_for_turn(rec, assistant),
+            tools=rec.get("tools"),
+            tokenize=False,
+            add_generation_prompt=True,
+            enable_thinking=thinking_for(rec),
+            preserve_thinking=False,
+        )
+
+    for start in range(0, len(todo), args.chunk):
+        chunk = todo[start : start + args.chunk]
+        state = {r["id"]: {"rec": r, "assistant": [], "turns": []} for r in chunk}
+        t0, n_tokens = time.time(), 0
+        max_turns = max(len(r["user_turns"]) for r in chunk)
+        for turn in range(max_turns):
+            active = [s for s in state.values() if turn < len(s["rec"]["user_turns"])]
+            prompts = [render(s["rec"], s["assistant"]) for s in active]
+            params = [
+                SamplingParams(
+                    **sampling_for(s["rec"]),
+                    max_tokens=args.max_tokens,
+                    seed=request_seed(args.seed, s["rec"]["id"], turn),
+                )
+                for s in active
+            ]
+            outs = llm.generate(prompts, params)
+            for s, prompt, o in zip(active, prompts, outs, strict=True):
+                c = o.outputs[0]
+                s["assistant"].append(c.text)
+                s["turns"].append(
+                    {
+                        "input_text": prompt,
+                        "input_len": len(o.prompt_token_ids),
+                        "output_token_ids": list(c.token_ids),
+                        "output_text": c.text,
+                        "finish_reason": c.finish_reason,
+                    }
+                )
+                n_tokens += len(c.token_ids)
+        for s in state.values():
+            rec = s["rec"]
+            append_jsonl(
+                out,
+                {
+                    "id": rec["id"],
+                    "source": rec["source"],
+                    "domain": rec["domain"],
+                    "license": rec["license"],
+                    "thinking": thinking_for(rec),
+                    "turns": s["turns"],
+                },
+            )
+        dt = time.time() - t0
+        print(
+            f"chunk {start // args.chunk}: {len(chunk)} rows, {n_tokens} tokens, "
+            f"{n_tokens / dt:.0f} tok/s",
+            flush=True,
+        )
+
+
+if __name__ == "__main__":
+    main()

@@ -1,9 +1,9 @@
 # Benchmark matrix. One baseline record per (hardware, dataset, batch, precision).
 seed: 0
 datasets:
-  mtbench:   {source: philschmid/mt-bench, field: turns.0, n: 80, max_tokens: 1024}
-  humaneval: {source: openai/openai_humaneval, field: prompt, n: 164, max_tokens: 1024}
-  gsm8k:     {source: openai/gsm8k, config: main, split: test, field: question, n: 200, max_tokens: 1024}
+  mtbench:   {source: HuggingFaceH4/mt_bench_prompts, split: train, n: 80, max_tokens: 1024}   # first turn
+  humaneval: {source: openai/openai_humaneval, split: test, n: 164, max_tokens: 1024}
+  gsm8k:     {source: openai/gsm8k, config: main, split: test, n: 200, max_tokens: 1024}
 batch_sizes: [1, 4, 16]   # client concurrency, one request in flight per slot
 warmup_requests: 8
 repeats: 3               # report the median of 3 runs, with min and max in the raw log
