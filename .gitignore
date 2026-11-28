@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Large artifacts live outside git (Spark disk, HF Hub, W&B).
+/data/
+/runs/
+/checkpoints/
+/outputs/
+wandb/
+*.safetensors
+*.pt
+*.bin

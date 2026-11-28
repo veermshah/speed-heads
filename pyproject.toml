@@ -1,0 +1,49 @@
+[project]
+name = "speed-heads"
+version = "0.0.1"
+description = "EAGLE-3 speculative decoding draft heads, with reproducible benchmarks and output-equality checks in vLLM."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "pyyaml>=6.0,<7",
+    "numpy>=1.26,<3",
+]
+
+[project.optional-dependencies]
+# Prompt sampling from the Hugging Face Hub (CPU only).
+data = [
+    "datasets>=3.0,<5",
+    "huggingface_hub>=0.30,<2",
+]
+dev = [
+    "pytest>=8,<10",
+    "ruff>=0.6",
+]
+
+# The GPU stack (torch, vllm, training framework) is not listed here. It is pinned
+# per machine in env/*.txt (ADR-002), because the DGX Spark is aarch64 Blackwell and
+# the H100 box is x86_64 Hopper.
+
+[project.scripts]
+sh-build-prompts = "speed_heads.cli:build_prompts"
+sh-check-equality = "speed_heads.cli:check_equality"
+sh-make-tables = "speed_heads.cli:make_tables"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/speed_heads"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
