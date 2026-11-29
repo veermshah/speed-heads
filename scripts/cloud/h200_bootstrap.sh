@@ -35,7 +35,9 @@ say "2/6 tools and code"
 if ! command -v uv >/dev/null; then
   curl -LsSf https://astral.sh/uv/install.sh | sh
 fi
-[ -x "$W/.venv/bin/python" ] || uv venv "$W/.venv" --python 3.12
+# uv's own Python ships its C headers; Triton compiles a helper against Python.h at vLLM start,
+# and a stock Ubuntu python3.12 without python3.12-dev fails there ("Engine core initialization failed").
+[ -x "$W/.venv/bin/python" ] || uv venv "$W/.venv" --python 3.12 --python-preference only-managed
 # shellcheck disable=SC1091
 . "$W/.venv/bin/activate"
 uv pip install -q 'huggingface_hub>=2,<3'
@@ -54,6 +56,9 @@ python - <<'PY'
 import sys, torch, vllm
 ok = torch.cuda.is_available()
 print("torch", torch.__version__, "cuda", torch.version.cuda, "gpu ok", ok, "vllm", vllm.__version__)
+import os, sysconfig
+if not os.path.exists(os.path.join(sysconfig.get_paths()["include"], "Python.h")):
+    sys.exit("Python.h is missing, so Triton can't compile. Run: sudo apt-get install -y python3.12-dev")
 if not ok:
     sys.exit("CUDA isn't usable with this machine's driver. Use an image with CUDA 13 drivers (see the docs).")
 PY
