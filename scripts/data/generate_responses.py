@@ -21,6 +21,7 @@ from speed_heads.data.conversations import (
     sampling_for,
     thinking_for,
 )
+from speed_heads.data.prompts import seeded_sample
 from speed_heads.runlog import RunMeta, append_jsonl, read_jsonl
 
 
@@ -33,7 +34,9 @@ def main() -> None:
     p.add_argument("--max-tokens", type=int, default=6144, help="cap per assistant turn")
     p.add_argument("--max-model-len", type=int, default=16384)
     p.add_argument("--chunk", type=int, default=1000)
-    p.add_argument("--limit", type=int, default=None)
+    p.add_argument(
+        "--limit", type=int, default=None, help="seeded sample across all sources (smoke tests)"
+    )
     p.add_argument("--seed", type=int, default=1234)
     p.add_argument("--gpu-memory-utilization", type=float, default=0.88)
     p.add_argument("--max-num-seqs", type=int, default=128)
@@ -45,7 +48,7 @@ def main() -> None:
 
     records = read_jsonl(args.prompts)
     if args.limit:
-        records = records[: args.limit]
+        records = seeded_sample(records, args.limit, args.seed)
     out = Path(args.out)
     done = {r["id"] for r in read_jsonl(out)} if out.exists() else set()
     todo = [r for r in records if r["id"] not in done]

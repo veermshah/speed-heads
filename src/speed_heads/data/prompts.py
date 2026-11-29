@@ -396,3 +396,18 @@ def _count(items: Iterable[str]) -> dict[str, int]:
     for it in items:
         out[it] = out.get(it, 0) + 1
     return dict(sorted(out.items()))
+
+
+def seeded_sample(rows: list[dict[str, Any]], n: int, seed: int = 0) -> list[dict[str, Any]]:
+    """n rows picked by sha256(seed, id), kept in their original order.
+
+    The prompt set is written source by source, so taking the first n rows would test only
+    one source. A larger n is a superset of a smaller one.
+    """
+    if n >= len(rows):
+        return list(rows)
+    keep = sorted(
+        range(len(rows)),
+        key=lambda i: hashlib.sha256(f"{seed}:{rows[i]['id']}".encode()).hexdigest(),
+    )[:n]
+    return [rows[i] for i in sorted(keep)]
