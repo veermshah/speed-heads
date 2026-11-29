@@ -79,6 +79,7 @@ def main() -> None:
                 messages_for_turn(rec, assistant),
                 tools=rec.get("tools"),
                 tokenize=True,
+                return_dict=False,  # transformers 5.x returns a BatchEncoding by default
                 add_generation_prompt=True,
                 enable_thinking=thinking_for(rec),
                 preserve_thinking=False,

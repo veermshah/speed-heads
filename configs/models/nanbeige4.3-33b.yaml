@@ -1,7 +1,7 @@
 # Target model. The revision is resolved to a commit sha on first download and
 # written back here (scripts record the sha they actually loaded in every run log).
 hf_id: Nanbeige/Nanbeige4.3-33B
-revision: main  # TODO(M1): pin to the commit sha resolved on the Spark
+revision: df919e1e2cf077a22204c78b6c826bf3db18bc08  # resolved on the Spark 2026-11-28 (was main)
 fp8_hf_id: Nanbeige/Nanbeige4.3-33B-FP8  # official FP8, for H100 batch-16 runs
 license: Apache-2.0
 released: 2026-10-25
