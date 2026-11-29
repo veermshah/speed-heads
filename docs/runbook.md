@@ -5,8 +5,9 @@ memory and should not overlap with other GPU jobs (for example Agent Hijack Lab)
 
 ## Day 1: setup and smoke test (about half a day, mostly exclusive)
 
-1. `df -h` and `nvidia-smi`: record free disk and driver in `env/spark.hw.txt`. Offline hidden states need about 3 TB for the full 50M-token run.
-2. Create the two venvs from `env/vllm-spark.in` and `env/speculators-spark.in`; commit `pip freeze` output.
+1. `df -h` and `nvidia-smi`: record free disk and driver in `env/spark.hw.txt`. Known on 2026-11-29: GB10, driver 580.178.04, CUDA 13.0, Ubuntu 24.04.5, one 3.7 TB drive with 3.0 TB free. Disk budget: hidden states ~1.43 TB (25M tokens), target BF16 weights 66 GB plus the FP8 copy, HF and pip caches, checkpoints (a few GB each), leaving ~1 TB headroom.
+   Two other Python processes were using the GPU at that check. Exclusive steps below need them stopped or scheduled around; confirm with Veer first.
+2. Create the two venvs from `env/vllm-spark.in` and `env/speculators-spark.in`; commit `pip freeze` output. Check that the vLLM 0.34.0 aarch64 wheel's torch build matches the CUDA 13.0 driver (`python -c "import torch; print(torch.version.cuda, torch.cuda.get_device_capability())"` should report 13.x and (12, 1)) before anything else.
 3. Download the target and resolve its commit sha into `configs/models/nanbeige4.3-33b.yaml`.
 4. `sh-build-prompts --config configs/data/prompt_mix.yaml --out data/prompts/mix-v0.jsonl` (CPU). First run a 100-row load per source to confirm every `VERIFY` path in the config; then write `configs/data/prompt_mix.lock.yaml` with resolved dataset shas.
 5. **Exclusive:** `python scripts/data/generate_responses.py ... --limit 500` to measure real regeneration throughput (tok/s) in BF16, and again with `--quantization fp8`. This number sets the M1 schedule.
@@ -15,7 +16,7 @@ memory and should not overlap with other GPU jobs (for example Agent Hijack Lab)
 
 ## M1: regeneration (exclusive, estimated 2 to 3 days in BF16)
 
-`scripts/data/generate_responses.py` over all 50K prompts, resumable in chunks of 1,000. Then `scripts/data/to_speculators.py`.
+`scripts/data/generate_responses.py` over all 50K prompts, resumable in chunks of 1,000. Then `scripts/data/to_speculators.py --max-total-tokens 25000000` so hidden states fit on disk (about 1.43 TB).
 
 ## M2: hidden states and training
 

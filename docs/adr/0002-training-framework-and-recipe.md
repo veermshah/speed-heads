@@ -9,7 +9,7 @@
 2. **Engine pin: vLLM 0.34.0** (aarch64 wheel, CUDA arch list covers GB10). speculators and vLLM pin different torch versions, so they get separate venvs (`env/`).
 3. **Recipe v0:** one decoder layer at width 7168 (~1.04B trainable params), taps at vLLM layers `[2, 26, 49]` plus the final layer for the teacher, 32K draft vocab by frequency on our regenerated tokens, TTT 7 with 0.8 decay, KL loss, AdamW at 1e-4 with cosine decay, 8192-token packing, 3 epochs. speculators' defaults differ (TTT 3, Muon, lr 1e-3, extra norms), so every flag is explicit in `scripts/train/train_eagle3.sh`.
 4. **Data path:** our own regeneration script stores exact token ids, converted to speculators' token-level rows (`input_ids`, `loss_mask`), so `prepare-data` skips chat-template re-rendering.
-5. **Offline hidden states**, if the Spark has about 3 TB free (57 KB per token, 2.9 TB for 50M tokens). Otherwise a 25 to 30M-token v0 or online mode.
+5. **Offline hidden states, sized to the disk.** The Spark has one 3.7 TB drive with 3.0 TB free (checked 2026-11-29), so the full 50M tokens (2.9 TB at 57 KB per token) does not fit next to weights, caches and checkpoints. v0 caps hidden states at about **25M tokens (1.43 TB)** with `to_speculators.py --max-total-tokens`, a seeded prefix of the regenerated rows, so a later, larger run is a superset. Regeneration still covers all 50K prompts; the cap applies only to what gets hidden states. If 25M tokens underfits, options are a second 25M shard trained after deleting the first, or online mode.
 6. **EAGLE 3.1 ablation:** three arms (paper EAGLE-3, speculators default, EAGLE 3.1) on a ~64K-sample subset, one epoch each, before the full run.
 
 ## Consequences
