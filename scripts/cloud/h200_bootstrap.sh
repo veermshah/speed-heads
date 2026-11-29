@@ -100,6 +100,35 @@ grep -E "^chunk |uploaded " "$W/logs/gen.log" | tail -4
 [ -f "$W/DONE" ] && echo "FINISHED: delete the machine." || true
 EOF
 chmod +x "$W/status.sh"
+
+# Cost guards (VMs only; a RunPod container can't power itself off, so delete the pod by hand).
+# 1. Hard poweroff SH_MAX_HOURS after boot, at least 30 minutes from now. A restart after a
+#    preemption is a new boot, so re-running this script sets a fresh timer.
+# 2. A watcher that powers off one minute after DONE, or 15 minutes after run_gen.sh stops
+#    without DONE. Set SH_NO_GUARD=1 to skip both. A stopped VM still bills its disk.
+if [ -z "${SH_NO_GUARD:-}" ] && sudo -n true 2>/dev/null && [ -d /run/systemd/system ]; then
+  boot=$(date -d "$(uptime -s)" +%s); now=$(date +%s)
+  mins=$(( (boot + ${SH_MAX_HOURS:-11} * 3600 - now) / 60 )); [ "$mins" -lt 30 ] && mins=30
+  sudo shutdown -h "+$mins" "speed-heads hard stop" 2>&1 | tail -1
+  cat > "$W/guard.sh" <<EOF
+#!/usr/bin/env bash
+seen=0
+while true; do
+  if [ -f "$W/DONE" ]; then echo "\$(date -u) DONE, powering off" >> "$W/logs/guard.log"; sleep 60; sudo shutdown -h now; fi
+  if pgrep -f run_gen.sh >/dev/null; then seen=1
+  elif [ \$seen = 1 ]; then sleep 900
+    [ -f "$W/DONE" ] || pgrep -f run_gen.sh >/dev/null || { echo "\$(date -u) run_gen stopped without DONE, powering off" >> "$W/logs/guard.log"; sudo shutdown -h now; }
+  fi
+  sleep 60
+done
+EOF
+  chmod +x "$W/guard.sh"
+  pgrep -f "$W/guard.sh" >/dev/null || setsid nohup "$W/guard.sh" > /dev/null 2>&1 < /dev/null &
+  echo "Cost guard on: hard poweroff in $mins minutes, and right after DONE."
+else
+  echo "No cost guard here (no passwordless sudo or not a VM): stop the machine yourself."
+fi
+
 if [ -f "$W/DONE" ]; then
   echo "Already finished and uploaded. Delete the machine."
   exit 0

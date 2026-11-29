@@ -54,6 +54,10 @@ docs.nebius.com (pricing, preemptible VMs, quotas, boot images, spot prices), re
    follows the log. Progress any time: `bash ~/sh-work/status.sh`.
 6. **After a preemption:** Compute → Virtual machines → your VM → **Start**, SSH to the new IP, and paste
    the step 5 commands again. It skips finished work and resumes.
+   The script also sets a cost guard: a hard poweroff 11 hours after boot (`SH_MAX_HOURS`), and a
+   watcher that powers the VM off a minute after DONE, or 15 minutes after generation stops without
+   DONE. Restarting after a preemption is a new boot, so re-running the script sets a fresh timer.
+   Powered off means no compute charge, but the disk still bills until you delete it.
 7. **When it prints `SPEED HEADS GENERATION DONE`:** delete the VM (Compute → Virtual machines → your
    VM → Delete). Then open the disks list under Compute and delete the boot disk if it's still
    there, because disks are billed until deleted. The pricing policy costs nothing and can stay.
