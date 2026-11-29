@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import json
+import os
 import platform
 import shutil
 import socket
@@ -46,7 +47,8 @@ def git_sha(repo_dir: str | Path = ".") -> str:
         ).stdout.strip()
         return f"{sha}-dirty" if dirty else sha
     except (OSError, subprocess.CalledProcessError):
-        return "unknown"
+        # Unpacked source archives (e.g. on a rented pod) carry the sha in SH_GIT_SHA.
+        return os.environ.get("SH_GIT_SHA", "unknown")
 
 
 def package_versions(names: tuple[str, ...] = TRACKED_PACKAGES) -> dict[str, str]:

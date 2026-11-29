@@ -20,7 +20,7 @@ Everything for Speed Heads on the Spark stays inside the clone at `~/projects/ve
 
 ## M1: regeneration (exclusive; measured 57 tok/s BF16, 107 tok/s FP8)
 
-`scripts/data/generate_responses.py --limit 10000` (a seeded sample across all sources, ~25M output tokens), resumable in chunks of 1,000: ~5 days BF16 or ~2.7 days FP8 on the Spark, or 4 to 8 hours on a rented H200 if Veer approves. All 50K prompts would be ~128M tokens, which doesn't fit the Spark's schedule or disk budget. Then `scripts/data/to_speculators.py --max-total-tokens 25000000` so hidden states fit on disk (about 1.43 TB).
+`scripts/data/generate_responses.py --limit 10000` (a seeded sample across all sources, ~25M output tokens), resumable in chunks of 1,000: ~5 days BF16 or ~2.7 days FP8 on the Spark, or 4 to 8 hours on a rented H200 (docs/runpod-h200.md). All 50K prompts would be ~128M tokens, which doesn't fit the Spark's schedule or disk budget. Then `scripts/data/to_speculators.py --max-total-tokens 25000000` so hidden states fit on disk (about 1.43 TB).
 
 ## M2: hidden states and training
 
