@@ -3,6 +3,10 @@
 Order of work once we can reach the Spark. Steps marked **exclusive** keep the 33B target in
 memory and should not overlap with other GPU jobs (for example Agent Hijack Lab).
 
+## Where things live
+
+Everything for Speed Heads on the Spark stays inside the clone at `~/projects/veer/speed-heads`: venvs (`.venv-vllm`, `.venv-spec`), model weights and caches (`.hf`, `.cache`, via `source env/spark.env.sh`), prompts and generations (`data/`), the hidden-state cache (`data/hidden_states/`) and run outputs (`runs/`). Nothing goes elsewhere on the machine. All of these paths are git-ignored.
+
 ## Day 1: setup and smoke test (about half a day, mostly exclusive)
 
 1. `df -h` and `nvidia-smi`: record free disk and driver in `env/spark.hw.txt`. Known on 2026-11-29: GB10, driver 580.178.04, CUDA 13.0, Ubuntu 24.04.5, one 3.7 TB drive with 3.0 TB free. Disk budget: hidden states ~1.43 TB (25M tokens), target BF16 weights 66 GB plus the FP8 copy, HF and pip caches, checkpoints (a few GB each), leaving ~1 TB headroom.
