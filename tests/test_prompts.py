@@ -204,3 +204,19 @@ def test_seeded_sample_spans_sources_and_nests():
     assert [rows.index(r) for r in big] == sorted(rows.index(r) for r in big)
     assert seeded_sample(rows, 20, seed=1) == small != seeded_sample(rows, 20, seed=2)
     assert seeded_sample(rows, 999) == rows
+
+
+def test_normalize_tools_converts_opencode_shape():
+    from speed_heads.data.prompts import normalize_tools
+
+    schema = {"type": "object", "properties": {"cmd": {"type": "string"}}}
+    openai = {"type": "function", "function": {"name": "read", "parameters": {}}}
+    out = normalize_tools(
+        [{"id": "bash", "description": "run", "inputSchema": {"jsonSchema": schema}}, openai]
+    )
+    assert out[0] == {
+        "type": "function",
+        "function": {"name": "bash", "description": "run", "parameters": schema},
+    }
+    assert out[1] is openai
+    assert normalize_tools(None) is None

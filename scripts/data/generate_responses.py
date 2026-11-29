@@ -21,7 +21,7 @@ from speed_heads.data.conversations import (
     sampling_for,
     thinking_for,
 )
-from speed_heads.data.prompts import seeded_sample
+from speed_heads.data.prompts import normalize_tools, seeded_sample
 from speed_heads.runlog import RunMeta, append_jsonl, read_jsonl
 
 
@@ -77,7 +77,7 @@ def main() -> None:
         return list(
             tok.apply_chat_template(
                 messages_for_turn(rec, assistant),
-                tools=rec.get("tools"),
+                tools=normalize_tools(rec.get("tools")),
                 tokenize=True,
                 return_dict=False,  # transformers 5.x returns a BatchEncoding by default
                 add_generation_prompt=True,

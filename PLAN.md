@@ -37,7 +37,7 @@ Training an EAGLE-3 head is not new: the EAGLE-3 paper (arXiv 2503.01840), SpecF
 | # | Milestone | Done when | Spark use |
 |---|---|---|---|
 | M0 | Model pick + repo | Veer picks; private repo `speed-heads` with CI, pinned deps, ADR-001 (model), roles docs | none |
-| M1 | Data | ~50K prompts (chat, code, math) with target-regenerated responses and licenses logged; dataset card | **Exclusive, est. ~3 days** (regeneration, ~70 h at an estimated 120 tok/s; measured in a day-1 smoke test) |
+| M1 | Data | ~50K prompts (chat, code, math) with target-regenerated responses and licenses logged; dataset card | **Exclusive.** Measured 57 tok/s BF16, 107 tok/s FP8 on the Spark; ~10K prompts (~25M output tokens) take ~5 days BF16 or ~2.7 days FP8, or ~4 to 8 hours on a rented H200 (~$16 to $29, needs Veer's yes) |
 | M2 | Head v0 | EAGLE-3 head trained with the official recipe via vLLM speculators; acceptance length logged to W&B | **Exclusive ~18 h** (hidden-state extraction), then training ~12 h per epoch (~40 GB, can share) |
 | M3 | Tuning | Sweep draft length (1 to 7) and a per-batch-size schedule (vLLM no longer supports EAGLE tree drafting, ADR-002); EAGLE 3.1 ablation | Shared, short runs |
 | M4 | Benchmarks | MT-Bench, HumanEval, GSM8K at batch 1, 4, 16 on Spark and H100; greedy equality 100%; tables generated from logs | Spark: ~1 day. H100: one rental of a few hours (ask first, est. under $25) |
@@ -46,7 +46,7 @@ Training an EAGLE-3 head is not new: the EAGLE-3 paper (arXiv 2503.01840), SpecF
 
 **Spark scheduling with Agent Hijack Lab:** M1 and M2 are the only long exclusive jobs (both keep a 33B target in memory). Everything else in this project runs in short windows, so Agent Hijack Lab can take the Spark between M1 and M2 or during M3 to M6.
 
-**Budget:** GPU rental under $100 total; ask before any rental or any spend over $25; instances shut down right after use. Optional: renting an H100 for M1 generation could cut 2 to 4 Spark days to a few hours for roughly $10 to $15; only if Veer approves.
+**Budget:** GPU rental under $100 total; ask before any rental or any spend over $25; instances shut down right after use. Optional: renting one H200 on RunPod Community ($3.59/h) for M1 generation would cut 2.7 to 5 Spark days to 4 to 8 hours for roughly $16 to $29; only if Veer approves. That leaves ~$70 for the H100 benchmarks in M4.
 
 ## 4. Roles (subagents, outputs kept in the repo)
 

@@ -176,7 +176,34 @@ def extract(row: Row, src: Source) -> Extracted | None:
     if isinstance(tools, str):
         with contextlib.suppress(json.JSONDecodeError):
             tools = json.loads(tools)
-    return Extracted(turns, system if isinstance(system, str) else None, tools)
+    return Extracted(turns, system if isinstance(system, str) else None, normalize_tools(tools))
+
+
+def normalize_tools(tools: Any) -> Any:
+    """Convert tool definitions to the OpenAI shape the chat template expects.
+
+    OpenCode rows store tools as {id, description, inputSchema: {jsonSchema}}; other sources
+    already use {type: "function", function: {name, description, parameters}}. Anything else
+    is returned unchanged.
+    """
+    if not isinstance(tools, list):
+        return tools
+    out = []
+    for tool in tools:
+        if isinstance(tool, dict) and "function" not in tool and "inputSchema" in tool:
+            schema = tool["inputSchema"]
+            if isinstance(schema, dict) and "jsonSchema" in schema:
+                schema = schema["jsonSchema"]
+            tool = {
+                "type": "function",
+                "function": {
+                    "name": tool.get("id") or tool.get("name"),
+                    "description": tool.get("description", ""),
+                    "parameters": schema,
+                },
+            }
+        out.append(tool)
+    return out
 
 
 @dataclass
