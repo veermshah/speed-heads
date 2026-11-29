@@ -55,6 +55,10 @@ class Source:
     quota: dict[str, Any] | None = None  # {"field": path, "counts": {value: n, "*": n}}
     streaming: bool = False
     thinking: str = "on"  # on | off | mixed (chat-template setting used at generation)
+    # Glob of JSONL files inside the dataset repo. When set, rows are read line by line with
+    # json.loads instead of datasets/pyarrow, for repos whose rows mix types in one column
+    # (e.g. messages[].content as both string and list), which pyarrow can't load.
+    data_files: str | None = None
     min_chars: int = 8
     max_chars: int = 16000
     max_context_chars: int = 48000  # system prompt + tool definitions
@@ -337,6 +341,25 @@ def hf_loader(
     return load_dataset(hf_id, config, split=split, revision=revision, streaming=streaming)
 
 
+def hf_raw_jsonl(hf_id: str, revision: str, pattern: str) -> Iterable[Row]:
+    """Stream rows from JSONL files in a dataset repo with json.loads (no schema inference).
+
+    Files are read in sorted path order and lines in file order, so row indices (and so the
+    sampling keys) are stable for a pinned revision.
+    """
+    from huggingface_hub import HfFileSystem  # type: ignore[import-not-found]
+
+    fs = HfFileSystem()
+    files = sorted(fs.glob(f"datasets/{hf_id}@{revision}/{pattern}"))
+    if not files:
+        raise FileNotFoundError(f"no files match {pattern!r} in {hf_id}@{revision}")
+    for path in files:
+        with fs.open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    yield json.loads(line)
+
+
 def eval_texts_and_names(cfg: MixConfig, load: Loader) -> tuple[list[str], set[str]]:
     texts: list[str] = []
     names: set[str] = set()
@@ -376,7 +399,10 @@ def build_prompt_set(
     prompts: list[dict[str, Any]] = []
     per_source: dict[str, Any] = {}
     for src in cfg.sources:
-        rows = load(src.hf_id, src.config, src.split, src.revision, src.streaming)
+        if src.data_files and loader is None:
+            rows = hf_raw_jsonl(src.hf_id, src.revision, src.data_files)
+        else:
+            rows = load(src.hf_id, src.config, src.split, src.revision, src.streaming)
         chosen, stats = select_from_source(src, rows, cfg.seed, decon, seen)
         prompts.extend(chosen)
         per_source[src.name] = stats.__dict__
