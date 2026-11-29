@@ -22,7 +22,7 @@ from speed_heads.data.conversations import (
     thinking_for,
 )
 from speed_heads.data.prompts import normalize_tools, seeded_sample
-from speed_heads.runlog import RunMeta, append_jsonl, read_jsonl
+from speed_heads.runlog import RunMeta, append_jsonl, read_jsonl, repair_jsonl
 
 
 def main() -> None:
@@ -50,6 +50,8 @@ def main() -> None:
     if args.limit:
         records = seeded_sample(records, args.limit, args.seed)
     out = Path(args.out)
+    if cut := repair_jsonl(out):
+        print(f"removed a partial last line ({cut} bytes) from {out}", flush=True)
     done = {r["id"] for r in read_jsonl(out)} if out.exists() else set()
     todo = [r for r in records if r["id"] not in done]
     print(f"{len(done)} done, {len(todo)} to go", flush=True)

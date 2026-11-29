@@ -41,7 +41,8 @@ Prices from runpod.io/pricing (updated 2026-11-26).
 
 ```bash
 export HF_TOKEN=hf_...   # paste your token
-pip install -q 'huggingface_hub>=2,<3' && bash "$(python3 -c "from huggingface_hub import hf_hub_download as d; print(d('veermshah/speed-heads-data','code/bootstrap.sh',repo_type='dataset'))")"
+command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; export PATH="$HOME/.local/bin:$PATH"
+bash "$(uv run --no-project --with 'huggingface_hub>=2,<3' python -c "from huggingface_hub import hf_hub_download as d; print(d('veermshah/speed-heads-data','code/bootstrap.sh',repo_type='dataset'))")"
 ```
 
 It checks the GPU, builds the env, downloads the prompts and the pinned model, starts generation in

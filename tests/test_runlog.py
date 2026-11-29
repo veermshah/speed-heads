@@ -13,3 +13,14 @@ def test_runmeta_records_seed_and_config(tmp_path):
     p = tmp_path / "x" / "log.jsonl"
     append_jsonl(p, meta)
     assert read_jsonl(p)[0]["run_id"] == meta["run_id"]
+
+
+def test_repair_jsonl_cuts_only_a_partial_tail(tmp_path):
+    from speed_heads.runlog import read_jsonl, repair_jsonl
+
+    p = tmp_path / "out.jsonl"
+    assert repair_jsonl(p) == 0  # missing file
+    p.write_text('{"id": 1}\n{"id": 2}\n{"id": 3, "tur')
+    assert repair_jsonl(p) == len('{"id": 3, "tur')
+    assert [r["id"] for r in read_jsonl(p)] == [1, 2]
+    assert repair_jsonl(p) == 0
