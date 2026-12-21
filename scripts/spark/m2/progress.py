@@ -136,8 +136,11 @@ def main():
             " --format=csv,noheader"
         )
         sup = sh("tail -1 runs/m2-train/supervisor.log")
+        url = re.findall(r"View run \S+ at (\S+)", sh("tail -c 20000 runs/m2-train/wandb-sync.log"))
         out.append(f"GPU {gpu}   MemAvailable {mem} GiB")
         out.append(f"supervisor: {sup[26:] if len(sup) > 26 else sup}")
+        if url:
+            out.append(f"W&B: {url[-1]}")
         print("\033[H\033[J" + "\n".join(out), flush=True)
         time.sleep(a.every)
 
