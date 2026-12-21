@@ -97,8 +97,10 @@ def main():
             last_val_pos = s.rfind("Validation epoch")
             in_val = last_val_pos > s.rfind("global_step=") if last_val_pos >= 0 else False
             out.append(f"Total   {bar(done / total, w)} {100 * done / total:5.1f}%  {done}/{total}")
+            spe = a.steps_per_epoch
+            ep_bar = bar(in_ep / spe, w)
             out.append(
-                f"Epoch {ep + 1}/{a.epochs} {bar(in_ep / a.steps_per_epoch, w)} {100 * in_ep / a.steps_per_epoch:5.1f}%  {in_ep}/{a.steps_per_epoch}"
+                f"Epoch {ep + 1}/{a.epochs} {ep_bar} {100 * in_ep / spe:5.1f}%  {in_ep}/{spe}"
             )
             if in_val:
                 vb = BAR_RE.findall(s[last_val_pos:])
@@ -116,9 +118,8 @@ def main():
                     if tps
                     else f"pace {rate:5.2f} s/step"
                 )
-                out.append(
-                    f"ETA  {timedelta(seconds=int(eta))}  →  ~{datetime.now() + timedelta(seconds=eta):%a %H:%M}"
-                )
+                finish = datetime.now() + timedelta(seconds=eta)
+                out.append(f"ETA  {timedelta(seconds=int(eta))}  →  ~{finish:%a %H:%M}")
             if m:
                 accs = "  ".join(
                     f"{k[-1]}:{float(v):.3f}"
@@ -131,7 +132,8 @@ def main():
         out.append("")
         mem = sh("free -g | awk 'NR==2{print $7}'")
         gpu = sh(
-            "nvidia-smi --query-gpu=utilization.gpu,power.draw,temperature.gpu --format=csv,noheader"
+            "nvidia-smi --query-gpu=utilization.gpu,power.draw,temperature.gpu"
+            " --format=csv,noheader"
         )
         sup = sh("tail -1 runs/m2-train/supervisor.log")
         out.append(f"GPU {gpu}   MemAvailable {mem} GiB")
