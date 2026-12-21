@@ -3,8 +3,8 @@
     python scripts/bench/prepare_prompts.py --model-config configs/models/nanbeige4.3-33b.yaml \
         --bench-config configs/bench/matrix.yaml --out-dir data/bench
 
-Writes one JSONL per dataset (rows: id, prompt, output_tokens) plus a manifest with the
-tokenizer revision and dataset fingerprints.
+Writes one JSONL per dataset (rows: id, prompt, prompt_token_ids, output_tokens) plus a
+manifest with the tokenizer revision and dataset fingerprints. CPU only.
 """
 
 from __future__ import annotations
@@ -16,11 +16,12 @@ from pathlib import Path
 import yaml
 
 from speed_heads.bench.eval_prompts import (
+    as_token_ids,
+    checked_prompt,
     gsm8k_items,
     humaneval_items,
     mtbench_items,
     render_items,
-    text_matching_ids,
 )
 from speed_heads.runlog import RunMeta
 
@@ -45,9 +46,13 @@ def main() -> None:
     def render(messages, enable_thinking):
         kw = dict(add_generation_prompt=True, enable_thinking=enable_thinking)
         text = tok.apply_chat_template(messages, tokenize=False, **kw)
-        ids = tok.apply_chat_template(messages, tokenize=True, **kw)
-        # The server tokenizes text with special tokens; make sure that gives the same ids.
-        return text_matching_ids(text, tok.bos_token, lambda s: tok(s).input_ids, list(ids))
+        ids = as_token_ids(
+            tok.apply_chat_template(messages, tokenize=True, return_dict=False, **kw)
+        )
+        # The server gets the text with add_special_tokens=false (vllm_cli.bench_command),
+        # so it must encode without specials to exactly the template's ids. See the
+        # eval_prompts module docstring for why stripping BOS does not work for Nanbeige.
+        return checked_prompt(text, lambda s: tok(s, add_special_tokens=False).input_ids, ids)
 
     ds = bcfg["datasets"]
     sets = {

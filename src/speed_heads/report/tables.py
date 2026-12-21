@@ -66,7 +66,7 @@ COLUMNS = [
     ("hardware", "Hardware", 0),
     ("dataset", "Dataset", 0),
     ("batch_size", "Batch", 0),
-    ("method", "Method", 0),
+    ("method_label", "Method", 0),
     ("num_speculative_tokens", "k", 0),
     ("acceptance_length", "Accept len", 2),
     ("output_tok_s", "Output tok/s", 1),
@@ -77,7 +77,34 @@ COLUMNS = [
 ]
 
 
+EQUALITY_KEYS = ("hardware", "method_label", "dataset", "batch_size", "num_prompts")
+
+
+def merge_equality(
+    records: list[dict[str, Any]], equality: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Set `equality_exact_rate` on benchmark records from equality records.
+
+    Equality records carry the EQUALITY_KEYS and `exact_rate`. When one cell has several
+    (one per repeat), the lowest rate is used.
+    """
+    rates: dict[tuple, float] = {}
+    for e in equality:
+        key = tuple(e.get(k) for k in EQUALITY_KEYS)
+        rates[key] = min(rates.get(key, 1.0), float(e["exact_rate"]))
+    out = []
+    for r in records:
+        row = dict(r)
+        label = row.get("method_label") or row.get("method")
+        key = tuple(label if k == "method_label" else row.get(k) for k in EQUALITY_KEYS)
+        if key in rates:
+            row["equality_exact_rate"] = rates[key]
+        out.append(row)
+    return out
+
+
 def markdown_table(records: list[dict[str, Any]], columns=COLUMNS) -> str:
+    records = [{**r, "method_label": r.get("method_label") or r.get("method")} for r in records]
     rows = sorted(
         add_speedups(records),
         key=lambda r: (
@@ -86,6 +113,7 @@ def markdown_table(records: list[dict[str, Any]], columns=COLUMNS) -> str:
             int(r.get("batch_size") or 0),
             r.get("method") != "baseline",
             int(r.get("num_speculative_tokens") or 0),
+            str(r.get("method_label")),
         ),
     )
     header = "| " + " | ".join(c[1] for c in columns) + " |"

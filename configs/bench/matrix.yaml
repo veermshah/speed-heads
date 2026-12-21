@@ -1,11 +1,15 @@
-# Benchmark matrix. One baseline record per (hardware, dataset, batch, precision).
+# Benchmark matrix, full ADR-003 version. One baseline record per (hardware, dataset, batch,
+# precision). On the DGX Spark this is ~10 days of GPU time (batch-1 BF16 decode is ~3.5
+# tok/s), so the Spark runs configs/bench/spark-m3.yaml and spark-m4.yaml instead; see
+# docs/m3-m4-runbook-spark.md. `run_matrix.py --dry-run` prints the estimate.
 seed: 0
 datasets:
   mtbench:   {source: HuggingFaceH4/mt_bench_prompts, split: train, n: 80, max_tokens: 1024}   # first turn
   humaneval: {source: openai/openai_humaneval, split: test, n: 164, max_tokens: 1024}
   gsm8k:     {source: openai/gsm8k, config: main, split: test, n: 200, max_tokens: 1024}
 batch_sizes: [1, 4, 16]   # client concurrency, one request in flight per slot
-warmup_requests: 8
+warmup_requests: 8        # one short warm-up pass per server, discarded (run_matrix.warmup)
+warmup_output_len: 128
 repeats: 3               # report the median of 3 runs, with min and max in the raw log
 temperature: 0.0
 methods:
@@ -14,5 +18,11 @@ methods:
   # vLLM's built-in method is `dflash`; whether it loads this DFlash2 checkpoint is checked on day 1.
   - {method: dflash, hf_id: ProCreations/Nanbeige4.3-33B-DFlash2, optional: true}
 hardware:
-  spark: {precision: bf16, gpu_memory_utilization: 0.85}
+  spark: {precision: bf16, gpu_memory_utilization: 0.70}  # unified memory, shared: never above 0.70
   h100:  {precision: fp8, gpu_memory_utilization: 0.90}
+# Wall-time estimate inputs for run_matrix.py --dry-run [estimates; replace with measured].
+estimate:
+  baseline_tok_s: {1: 3.5, 4: 13.5, 16: 45.0}
+  spec_speedup: {1: 1.8, 4: 1.6, 16: 1.3}
+  output_fraction: 0.95
+  server_start_s: 300

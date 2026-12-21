@@ -83,3 +83,40 @@ def test_check_record():
         check_record({"all_completed": True, "num_drafts": 0}, speculative=True)
     with pytest.raises(RuntimeError, match="completed"):
         check_record({"all_completed": False, "completed": 70, "num_prompts": 80}, False)
+
+
+def test_bench_command_sends_no_extra_bos():
+    cmd = bench_command(
+        "nb",
+        port=8000,
+        dataset_path="p.jsonl",
+        num_prompts=4,
+        output_len=16,
+        concurrency=1,
+        warmups=0,
+        seed=0,
+        result_dir="r",
+        result_filename="f.json",
+        label="x",
+    )
+    assert json.loads(cmd[cmd.index("--extra-body") + 1]) == {"add_special_tokens": False}
+    assert cmd[cmd.index("--num-warmups") + 1] == "0"
+
+
+def test_speculative_config_schedule():
+    m = {"method": "eagle3", "model": "/h", "schedule": [[1, 1, 5], [2, 4, 4], [5, 16, 3]]}
+    cfg = speculative_config(m, None)
+    assert cfg["num_speculative_tokens"] == 5
+    assert cfg["num_speculative_tokens_per_batch_size"] == [[1, 1, 5], [2, 4, 4], [5, 16, 3]]
+    with pytest.raises(ValueError, match="batch size 1"):
+        speculative_config({**m, "schedule": [[2, 4, 4]]}, None)
+
+
+def test_per_position_acceptance_is_aggregated():
+    ctx = {"num_prompts": 4}
+    raws = [
+        {**RAW, "spec_decode_per_position_acceptance_rates": v}
+        for v in ([0.9, 0.7, 0.5], [0.8, 0.6, 0.4], [0.85, 0.65, 0.45])
+    ]
+    agg = aggregate_repeats([normalize_result(r, ctx) for r in raws])
+    assert agg["acceptance_per_pos"] == [0.85, 0.65, 0.45]

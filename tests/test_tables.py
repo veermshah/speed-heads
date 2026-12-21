@@ -60,3 +60,41 @@ def test_baseline_with_different_settings_is_not_used():
         ]
     )
     assert rows[1]["speedup"] is None
+
+
+def test_merge_equality_and_labels():
+    from speed_heads.report.tables import merge_equality
+
+    rows = [
+        rec(method="baseline", output_tok_s=10.0, num_prompts=16),
+        rec(
+            method="eagle3",
+            method_label="eagle3-sched",
+            num_speculative_tokens=5,
+            output_tok_s=20.0,
+            num_prompts=16,
+        ),
+    ]
+    eq = [
+        {
+            "hardware": "spark",
+            "method_label": "eagle3-sched",
+            "dataset": "mtbench",
+            "batch_size": 1,
+            "num_prompts": 16,
+            "exact_rate": 1.0,
+        },
+        {
+            "hardware": "spark",
+            "method_label": "eagle3-sched",
+            "dataset": "mtbench",
+            "batch_size": 1,
+            "num_prompts": 16,
+            "exact_rate": 0.9375,
+        },
+    ]
+    merged = merge_equality(rows, eq)
+    assert "equality_exact_rate" not in merged[0]
+    assert merged[1]["equality_exact_rate"] == 0.9375  # worst repeat
+    table = markdown_table(merged)
+    assert "eagle3-sched" in table and "0.938" in table and "| baseline |" in table

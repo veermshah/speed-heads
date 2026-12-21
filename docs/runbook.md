@@ -32,3 +32,5 @@ Everything for Speed Heads on the Spark stays inside the clone at `~/projects/ve
 ## M3 and M4: tuning and benchmarks
 
 `run_matrix.py` with k from 3 to 7 and a per-batch-size schedule, then the equality suite at batch 1, 4 and 16, then `sh-make-tables`. H100 runs only after Veer approves a rental.
+
+On the DGX Spark, follow [m3-m4-runbook-spark.md](m3-m4-runbook-spark.md) (scripts in `scripts/spark/m3m4/`): batch-1 BF16 decode is ~3.5 tok/s there, so the full matrix would take weeks.

@@ -1,0 +1,31 @@
+# M4 on the DGX Spark (ADR-003 methodology, Spark-sized). Thinking mode on, 1,024-token cap,
+# 3 repeats (median, min and max kept). Every prompt runs at concurrency 16; batch 1 and 4
+# run seeded subsets (16 and 32 per dataset) because batch-1 BF16 decode is ~3.5 tok/s:
+# the full set at batch 1 alone would be ~35 h per method per repeat. `n` per batch size is
+# in every record and in the baseline match, so speedups always compare equal work.
+# k comes from the M3 pick file (run_matrix.py --pick). ~2 days with 3 repeats (~16 h with
+# --repeats 1); run_matrix.py --dry-run prints the estimate.
+seed: 0
+datasets:
+  mtbench:   {source: HuggingFaceH4/mt_bench_prompts, split: train, n: 80, max_tokens: 1024, n_by_batch: {1: 16, 4: 32}}   # first turn
+  humaneval: {source: openai/openai_humaneval, split: test, n: 164, max_tokens: 1024, n_by_batch: {1: 16, 4: 32, 16: 80}}
+  gsm8k:     {source: openai/gsm8k, config: main, split: test, n: 200, max_tokens: 1024, n_by_batch: {1: 16, 4: 32, 16: 80}}
+batch_sizes: [1, 4, 16]
+warmup_requests: 8
+warmup_output_len: 128
+repeats: 3
+temperature: 0.0
+methods:
+  - {method: baseline}
+  - {method: eagle3, num_speculative_tokens: from_pick}            # best single k from M3
+  - {method: eagle3, schedule: from_pick, label: eagle3-sched}     # dropped if it is one k
+  # Same-engine comparison; skipped if vLLM cannot load it. Adds ~13 h with 3 repeats, so the
+  # runbook runs it last (or excludes it with --exclude dflash).
+  - {method: dflash, hf_id: ProCreations/Nanbeige4.3-33B-DFlash2, optional: true}
+hardware:
+  spark: {precision: bf16, gpu_memory_utilization: 0.70}
+estimate:
+  baseline_tok_s: {1: 3.5, 4: 13.5, 16: 45.0}
+  spec_speedup: {1: 1.8, 4: 1.6, 16: 1.3}
+  output_fraction: 0.95
+  server_start_s: 300
