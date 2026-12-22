@@ -60,6 +60,15 @@ class HeadCheck:
         return {"ok": self.ok, "errors": self.errors, "warnings": self.warnings, **self.info}
 
 
+def _portable_path(path: Path) -> str:
+    """Path relative to the current directory (the repo root in our scripts), else its name."""
+    p = path.resolve()
+    try:
+        return str(p.relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return p.name
+
+
 def read_safetensors_header(path: str | Path) -> tuple[dict[str, Any], int]:
     """The JSON header of a .safetensors file and the byte offset where data starts."""
     with Path(path).open("rb") as f:
@@ -268,7 +277,9 @@ def export_release(
         files[name] = {"sha256": sha256_file(d), "bytes": d.stat().st_size}
     state = src / "training_state.json"
     manifest = {
-        "source_checkpoint": str(src.resolve()),
+        # Relative to the repo when possible: the manifest is uploaded with the head, and an
+        # absolute path would publish the local home directory.
+        "source_checkpoint": _portable_path(src),
         "training_state": json.loads(state.read_text()) if state.exists() else None,
         "files": files,
         "excluded": sorted(p.name for p in src.iterdir() if p.name not in RELEASE_FILES),

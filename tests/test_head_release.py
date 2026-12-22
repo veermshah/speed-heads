@@ -144,3 +144,13 @@ def test_export_excludes_training_state(tmp_path):
     assert len(m["files"]["model.safetensors"]["sha256"]) == 64
     with pytest.raises(FileExistsError):
         export_release(ck, tmp_path / "rel")
+
+
+def test_manifest_source_checkpoint_is_not_absolute(tmp_path, monkeypatch):
+    from speed_heads.bench.head_release import _portable_path
+
+    monkeypatch.chdir(tmp_path)
+    ck = tmp_path / "runs" / "train" / "r" / "2"
+    ck.mkdir(parents=True)
+    assert _portable_path(ck) == "runs/train/r/2"
+    assert _portable_path(tmp_path.parent) == tmp_path.parent.name
