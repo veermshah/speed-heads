@@ -160,7 +160,7 @@ requests from run 1 (mtimes 11-30 16:00 to 21:59) and the 2 from run 2 (12-01 11
 `.lock` files have no data file and date from run 1. None of these are used: training reads only
 `data/hidden_states`. They can be deleted once training no longer needs the disk headroom.
 
-## Step 7: training (in progress)
+## Step 7: training
 
 Started **2026-12-21 16:26:58 CST** in tmux session `m2-train` (`runs/m2-train/run_full.sh`, a
 supervisor that waits for MemAvailable ≥ 55 GiB, starts the memory guard, and retries up to 20
@@ -205,13 +205,32 @@ Caveats on that projection, from the same smoke log:
 The smoke's `Exit status: 1` is the SIGTERM, not a training failure. It came after
 `Checkpoint saved to runs/train/smoke-armA/0` (16:22:37).
 
-**TODO: fill in from `runs/train/v0-armA/train.log` when each epoch ends**
+Training ran 2026-12-21 16:27:03 to 2026-12-22 13:23:09 CST (**20 h 56 min**), one supervisor
+attempt, no memory-guard stops (`runs/m2-train/supervisor.log`: `attempt 1: starting`, then
+`DONE rc=0`). Quarter-epoch checkpoints were saved as planned. Final checkpoint:
+`runs/train/v0-armA/2` (`checkpoint_best -> 2`, 7.2 GB with optimizer state). After the run,
+`nvidia-smi` lists no process of ours (only the desktop, open-webui and comfyui).
 
-| Epoch | Train loss | Val loss | Acc. TTT step 0 | 1 | 2 | 3 | 4 | 5 | 6 | Wall time | Peak GPU memory |
+Validation (10% held-out split, end of each epoch). "Acc. step k" is speculators' `full_acc_k`:
+the share of positions where the draft got steps 0..k all right, i.e. the chance a k+1-token
+draft is fully accepted. Train loss is the mean of `train/loss` over the last 200 steps of the
+epoch (weighted TTT loss, decay 0.8).
+
+| Epoch | Train loss | Val loss | Acc. step 0 | 1 | 2 | 3 | 4 | 5 | 6 | Wall time (train + val) | Peak GPU memory |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 0 | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
-| 1 | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
-| 2 | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
+| 0 | 11.87 | 11.845 | 0.497 | 0.256 | 0.137 | 0.074 | 0.041 | 0.023 | 0.013 | 6 h 26 m + ~17 m | 65.2 GB |
+| 1 | 8.69 | 9.148 | 0.582 | 0.345 | 0.211 | 0.132 | 0.083 | 0.054 | 0.036 | ~6 h 46 m + ~18 m | 65.2 GB |
+| 2 | 6.85 | 8.747 | 0.594 | 0.359 | 0.224 | 0.143 | 0.093 | 0.061 | 0.041 | ~6 h 51 m + ~19 m | 65.2 GB |
 
-Also TODO: supervisor attempts and memory-guard stops (`runs/m2-train/supervisor.log`,
-`memguard-stop-*.log`), the final checkpoint path, and `nvidia-smi` after the run.
+Conditional per-step accuracy at epoch 2 (`cond_acc_k`): 0.594, 0.604, 0.624, 0.638, 0.649,
+0.662, 0.675.
+
+**Projected acceptance length** (1 + sum of `full_acc_k` for k < K, chain drafting, validation
+split, before serving overheads): **2.18 at k=3**, 2.32 at k=4, 2.52 at k=7. ADR-002's
+2x-at-batch-1 bar needs about 2.2 at k=3, so v0 sits right at that line; the served number from
+M3 decides. Gains flattened between epochs 1 and 2 (val loss 9.15 to 8.75, step-0 accuracy
+0.582 to 0.594), so another epoch on the same data is unlikely to help much; more or more varied
+data, or the arm B/C ablation, is the next lever.
+
+Peak GPU memory is speculators' `profile/memory_mb/fwd` maximum (65.2 GB of the unified 121 GB);
+MemAvailable stayed near 30 GB throughout.
