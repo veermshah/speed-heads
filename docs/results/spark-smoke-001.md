@@ -1,6 +1,6 @@
 # Spark smoke test 001 (2026-11-28/29)
 
-Status: **complete**. Steps 1 to 7 of docs/spark-day1.md ran on the DGX Spark (GB10). It took three
+Status: **complete**. The day-1 setup and throughput test ran on the DGX Spark (GB10). It took three
 config/code fixes beyond the expected `revision:` pin, all listed below.
 
 ## Environment

@@ -2,9 +2,9 @@
 
 EAGLE-3 speculative decoding draft heads for new open models, trained, benchmarked and verified in vLLM.
 
-**Status (2026-12-23):** private, work in progress. First target: [Nanbeige4.3-33B](https://huggingface.co/Nanbeige/Nanbeige4.3-33B) (Apache-2.0, released 2026-10-25), which had no public EAGLE-3 head as of 2026-11-28. Head v0 is trained (3 epochs, 20 h 56 min on a DGX Spark) and uploaded to the private Hugging Face repo `veermshah/Nanbeige4.3-33B-EAGLE3`. The draft-length sweep, speed benchmarks and equality check on the Spark are done. The DFlash2 comparison is still running, and there are no H100 numbers yet.
+**Status (2026-12-23):** v0 is released. The first target is [Nanbeige4.3-33B](https://huggingface.co/Nanbeige/Nanbeige4.3-33B) (Apache-2.0, released 2026-10-25). The head was trained for 3 epochs (20 h 56 min) on one DGX Spark and is on Hugging Face as [`veermshah/Nanbeige4.3-33B-EAGLE3`](https://huggingface.co/veermshah/Nanbeige4.3-33B-EAGLE3). It has only been benchmarked on the Spark.
 
-**Goal:** 2x or better decode speed at small batch sizes with greedy output identical to the base model, on a DGX Spark and an H100.
+**Goal:** 2x or better decode speed at small batch sizes with greedy output identical to the base model, on a DGX Spark and an H100. On the Spark, the 2x goal at batch 1 to 4 is met on HumanEval and on GSM8K at batch 1. GSM8K at batch 4 (1.87x) and MT-Bench (1.61x) miss it.
 
 ## Results so far
 
@@ -22,11 +22,15 @@ vLLM 0.34.0, BF16, greedy, thinking on, up to 1,024 output tokens, 1 repeat per 
 | MT-Bench | 4 | 32 | 13.1 | 21.1 | 1.61x | 21.1 | 1.61x | 1.81 |
 | MT-Bench | 16 | 80 | 45.3 | 69.5 | 1.54x | 69.6 | 1.54x | 1.89 |
 
+![Speedup over plain decoding for this head and DFlash2](docs/blog/img/speedup.png)
+
+The head was faster than the existing DFlash2 drafter in all nine cells, by 3% to 22%, with one run each and DFlash2 only at its trained draft length ([details and caveats](docs/results/spark-m3-m4.md#dflash2-comparison)).
+
 In batch-invariant mode, all 516 token-level comparisons with the head matched the baseline exactly. Default-mode texts are not reproducible across batch sizes, with or without the head. Details: [M3 and M4 results](docs/results/spark-m3-m4.md), [training](docs/results/spark-m2.md).
 
 ## Use the head
 
-The head is on the Hub as `veermshah/Nanbeige4.3-33B-EAGLE3` (private for now, so the server needs a Hugging Face token with read access). With vLLM 0.34.0:
+The head is on the Hub as `veermshah/Nanbeige4.3-33B-EAGLE3`. With vLLM 0.34.0:
 
 ```bash
 vllm serve Nanbeige/Nanbeige4.3-33B \
@@ -34,7 +38,7 @@ vllm serve Nanbeige/Nanbeige4.3-33B \
   --speculative-config '{"method": "eagle3", "model": "veermshah/Nanbeige4.3-33B-EAGLE3", "num_speculative_tokens": 3}'
 ```
 
-`num_speculative_tokens` must be set (1 to 7). The model card draft is [hf/model-card/README.md](hf/model-card/README.md), and dataset and model licenses are in [docs/licenses.md](docs/licenses.md).
+`num_speculative_tokens` must be set (1 to 7). The model card source is [hf/model-card/README.md](hf/model-card/README.md), and dataset and model licenses are in [docs/licenses.md](docs/licenses.md).
 
 ## Layout
 
@@ -43,7 +47,6 @@ configs/      model, data mix and benchmark matrix configs
 docs/adr/     architecture decision records
 docs/results/ run reports written from logs
 hf/           Hugging Face model card
-docs/roles/   who owns what
 src/speed_heads/
   data/       prompt sampling and decontamination
   eval/       greedy output equality
@@ -65,4 +68,10 @@ GPU dependencies are pinned per machine in `env/` (the Spark is aarch64 Blackwel
 
 ## Methodology
 
-See [ADR-003](docs/adr/0003-correctness-and-benchmark-methodology.md). In short: one pinned vLLM build for every method, fixed concurrency 1, 4 and 16, three repeats, speedups computed from logs against the matching baseline, and a token-by-token equality check on every prompt with every mismatch reported.
+See [ADR-003](docs/adr/0003-correctness-and-benchmark-methodology.md). In short: one pinned vLLM build for every method, fixed concurrency 1, 4 and 16, speedups computed from logs against the matching baseline, and a token-by-token equality check on every prompt with every mismatch reported. ADR-003 calls for three repeats; the results above are from one, to fit the Spark.
+
+The write-up is in [docs/blog/speed-heads-v0.md](docs/blog/speed-heads-v0.md).
+
+## License
+
+[Apache-2.0](LICENSE).

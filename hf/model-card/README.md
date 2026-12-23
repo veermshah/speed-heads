@@ -28,8 +28,9 @@ An EAGLE-3 draft head for [Nanbeige/Nanbeige4.3-33B](https://huggingface.co/Nanb
 (revision `df919e1e2cf077a22204c78b6c826bf3db18bc08`), trained with
 [vLLM speculators](https://github.com/vllm-project/speculators) 0.9.0 and served with vLLM 0.34.0.
 
-**Status:** v0, private. The DGX Spark benchmark and the token-level equality check are complete; the
-DFlash2 comparison is still running.
+**Status:** v0. Benchmarked on one DGX Spark: 1.54x to 2.21x faster than plain decoding, with
+token-identical output in vLLM's batch-invariant mode. Code, logs and write-up:
+[github.com/veermshah/speed-heads](https://github.com/veermshah/speed-heads).
 
 ## What it is
 
@@ -76,8 +77,7 @@ Notes:
   k=3 as a single value; per batch size, k=4 at batch 1, k=3 at batch 4 and k=4 at batch 16.
 - **Hub repo id as `model`.** vLLM 0.34.0 builds the draft `ModelConfig` from the `model` string the
   same way as for a target, so a Hub repo id works. Our own runs used a local path to the same
-  files. While the repo is private you need a token with read access in the environment and
-  `HF_HUB_OFFLINE` unset or `0`. Add `"revision": "<commit>"` to the speculative config to pin the
+  files. Leave `HF_HUB_OFFLINE` unset or `0` for the first download. Add `"revision": "<commit>"` to the speculative config to pin the
   head.
 - **Per-batch-size k (optional):** `"num_speculative_tokens_per_batch_size": [[1,1,4],[2,4,3],[5,16,4]]`,
   with `num_speculative_tokens` set to the largest k (4). It must start at batch 1.
@@ -139,7 +139,27 @@ vLLM 0.34.0, BF16, greedy, thinking on, up to 1,024 output tokens, 1 repeat per 
 | MT-Bench | 4 | 32 | 13.1 | 21.1 | 1.61x | 21.1 | 1.61x | 1.81 |
 | MT-Bench | 16 | 80 | 45.3 | 69.5 | 1.54x | 69.6 | 1.54x | 1.89 |
 
-**DFlash2 comparison:** Not finished. The first attempt failed at startup because no draft length was set. It was restarted on 2026-12-23 with k=7, the checkpoint's trained block size (8, including one verified token).
+#### Compared with DFlash2
+
+This head was faster in all nine cells, by 3% (GSM8K, batch 4) to 22% (HumanEval, batch 4). Speedups are over the same baseline, with the same prompts and vLLM build:
+
+| Dataset | Batch | This head | DFlash2 | Accept len (head) | Accept len (DFlash2) |
+|---|---:|---:|---:|---:|---:|
+| GSM8K | 1 | 2.21x | 1.93x | 2.59 | 2.17 |
+| GSM8K | 4 | 1.87x | 1.81x | 2.37 | 2.08 |
+| GSM8K | 16 | 1.91x | 1.63x | 2.48 | 2.07 |
+| HumanEval | 1 | 2.03x | 1.82x | 2.37 | 2.04 |
+| HumanEval | 4 | 2.04x | 1.68x | 2.30 | 2.02 |
+| HumanEval | 16 | 1.93x | 1.69x | 2.42 | 2.07 |
+| MT-Bench | 1 | 1.61x | 1.43x | 1.86 | 1.59 |
+| MT-Bench | 4 | 1.61x | 1.36x | 1.81 | 1.60 |
+| MT-Bench | 16 | 1.54x | 1.37x | 1.89 | 1.64 |
+
+Read this with care:
+
+- One run per cell, so the 3% gap on GSM8K at batch 4 may be noise.
+- Our draft lengths were tuned on the Spark (k=4, 3 and 4). [DFlash2](https://huggingface.co/ProCreations/Nanbeige4.3-33B-DFlash2) ran only at k=7, the length it was trained for; shorter lengths were not tried.
+- DFlash2's card documents SGLang and exllamav3, not vLLM. It reports 1.76x overall at batch 1 in SGLang on an RTX PRO 6000, on different prompts. This compares the two in vLLM on a DGX Spark only.
 
 ### Greedy output equality (M4)
 

@@ -1,6 +1,6 @@
 # An EAGLE-3 draft head for Nanbeige4.3-33B on a DGX Spark
 
-*Draft, 2026-12-23. The DFlash2 comparison is still running.*
+*2026-12-23*
 
 ## The problem: one token per trip through memory
 
@@ -94,8 +94,7 @@ repo also ships a fast one. Before training on 25M tokens we compared them on 21
 steps 0..k are all correct: 0.594, 0.359, 0.224, 0.143 for k = 0 to 3. Gains between the second
 and third epoch were small (step-0 accuracy 0.582 to 0.594).
 
-> **[Chart 1: training curve.]** Validation step-0 to step-6 accuracy and validation loss by
-> epoch (data: `docs/results/spark-m2.md`, W&B run).
+![Share of positions where 1 to 7 draft tokens in a row are all correct, after each training epoch](img/training.png)
 
 **Sanity run.** 4 GSM8K prompts, 128 output tokens, k=3, thinking on, 1 repeat:
 
@@ -111,8 +110,7 @@ batch-invariant, the texts differed on 1 of 4 prompts at batch 1 and 2 of 4 at b
 between batch 1 and batch 4 on 3 of the 4 prompts, at exactly the same spots ("price" vs "Price",
 "on unicycle" vs "on a unicycle"), and the head's outputs are identical at both batch sizes.
 
-> **[Chart 2: per-position acceptance.]** Acceptance rate at draft positions 1 to k, by dataset,
-> for the chosen k (data: M3/M4 logs).
+![Acceptance rate at draft positions 1 to 4 for math, code and chat, at batch 1 with k=4](img/acceptance.png)
 
 **Full benchmark.** MT-Bench (first turns), HumanEval and GSM8K, thinking on, 1,024-token cap. To fit in days on the Spark, batch 1 and 4 use seeded subsets (16 and 32 prompts per dataset), each cell runs once instead of three times, and each server gets one short warm-up. Best draft length from the sweep: k=3 as a single value, or k=4, 3 and 4 at batch 1, 4 and 16.
 
@@ -132,8 +130,7 @@ vLLM 0.34.0, BF16, greedy, thinking on, up to 1,024 output tokens, 1 repeat per 
 
 The 2x goal for batch 1 to 4 is met on HumanEval at both sizes and on GSM8K at batch 1. It is missed on GSM8K at batch 4 (1.87x) and on MT-Bench (1.61x).
 
-> **[Chart 3: speedup by batch size.]** Speedup over baseline at batch 1, 4 and 16 for MT-Bench,
-> HumanEval and GSM8K, with DFlash2 alongside (data: `runs/bench/spark-m4.jsonl`).
+![Speedup over plain decoding for this head and DFlash2, by dataset and batch size](img/speedup.png)
 
 **Equality.** Token-level, batch-invariant mode, compared with the baseline at batch 16. Every output was token-identical, with 0 mismatches:
 
@@ -147,7 +144,25 @@ The baseline at batch 1 also matched itself at batch 16 on 24 of 24 prompts in t
 
 The speed runs use vLLM's default mode, which is not batch-invariant. There, 6% to 44% of the head's texts were identical to the baseline's. The baseline is no more consistent with itself: across batch sizes, its own texts were identical on 0 to 6 of 16 prompts (batch 1 vs 4 or 16) and 2 to 11 of 32 (batch 4 vs 16). Do not expect byte-identical text in default mode, with or without the head.
 
-**Against DFlash2** in the same vLLM build: Not finished. The first attempt failed at startup because no draft length was set. It was restarted on 2026-12-23 with k=7, the checkpoint's trained block size (8, including one verified token).
+**Against DFlash2.** This head was faster in all nine cells, by 3% (GSM8K, batch 4) to 22% (HumanEval, batch 4). Speedups are over the same baseline, with the same prompts and vLLM build:
+
+| Dataset | Batch | This head | DFlash2 | Accept len (head) | Accept len (DFlash2) |
+|---|---:|---:|---:|---:|---:|
+| GSM8K | 1 | 2.21x | 1.93x | 2.59 | 2.17 |
+| GSM8K | 4 | 1.87x | 1.81x | 2.37 | 2.08 |
+| GSM8K | 16 | 1.91x | 1.63x | 2.48 | 2.07 |
+| HumanEval | 1 | 2.03x | 1.82x | 2.37 | 2.04 |
+| HumanEval | 4 | 2.04x | 1.68x | 2.30 | 2.02 |
+| HumanEval | 16 | 1.93x | 1.69x | 2.42 | 2.07 |
+| MT-Bench | 1 | 1.61x | 1.43x | 1.86 | 1.59 |
+| MT-Bench | 4 | 1.61x | 1.36x | 1.81 | 1.60 |
+| MT-Bench | 16 | 1.54x | 1.37x | 1.89 | 1.64 |
+
+Read this with care:
+
+- One run per cell, so the 3% gap on GSM8K at batch 4 may be noise.
+- Our draft lengths were tuned on the Spark (k=4, 3 and 4). [DFlash2](https://huggingface.co/ProCreations/Nanbeige4.3-33B-DFlash2) ran only at k=7, the length it was trained for; shorter lengths were not tried.
+- DFlash2's card documents SGLang and exllamav3, not vLLM. It reports 1.76x overall at batch 1 in SGLang on an RTX PRO 6000, on different prompts. This compares the two in vLLM on a DGX Spark only.
 
 ## What's next
 
@@ -157,4 +172,3 @@ The speed runs use vLLM's default mode, which is not batch-invariant. There, 6% 
 - **A better head.** The EAGLE 3.1 and speculators-default ablation arms, more varied data, and
   longer contexts. Epoch 3 suggests more of the same data won't help much.
 - **Upstream.** A vLLM recipe entry for Nanbeige4.3-33B with the head.
-- **Publishing** the head, scripts and benchmark logs once the full tables are in.
