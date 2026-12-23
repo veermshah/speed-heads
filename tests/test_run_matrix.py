@@ -28,6 +28,15 @@ def test_expand_methods():
     assert [m["method"] for m, _, _ in no_head] == ["baseline", "dflash"]
 
 
+def test_bench_configs_give_dflash_its_trained_draft_length():
+    for name in ("spark-m4", "matrix"):
+        cfg = yaml.safe_load((ROOT / f"configs/bench/{name}.yaml").read_text())
+        methods = [m for m in cfg["methods"] if m["method"] == "dflash"]
+        [(m, k, label)] = run_matrix.expand_methods(methods, head=None)
+        assert (k, label) == (7, "dflash")
+        assert run_matrix.speculative_config(m, k)["num_speculative_tokens"] == 7
+
+
 def test_expand_schedule_uses_max_k_and_own_label():
     methods = [{"method": "eagle3", "schedule": [[1, 1, 5], [2, 4, 4], [5, 16, 3]]}]
     [(m, k, label)] = run_matrix.expand_methods(methods, head="/h")

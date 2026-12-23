@@ -1,6 +1,6 @@
 # An EAGLE-3 draft head for Nanbeige4.3-33B on a DGX Spark
 
-*Draft, 2026-12-22. Placeholders in `{{...}}` are filled from the M3/M4 run logs.*
+*Draft, 2026-12-23. The DFlash2 comparison is still running.*
 
 ## The problem: one token per trip through memory
 
@@ -107,25 +107,47 @@ and third epoch were small (step-0 accuracy 0.582 to 0.594).
 Acceptance length was 2.28 tokens per target pass, slightly above the 2.18 projected from
 validation accuracy. Per-position acceptance was 0.66, 0.39 and 0.23. In batch-invariant mode all
 4 outputs were token-identical to the baseline. In the default serving mode, which is not
-batch-invariant, the texts differed on 1 of 4 prompts at batch 1 and 2 of 4 at batch 4. The M4
-equality run logs the top-1 vs top-2 gap at every such divergence, so we will know whether these
-are floating-point near-ties. A first look says they are: the baseline disagrees with itself
+batch-invariant, the texts differed on 1 of 4 prompts at batch 1 and 2 of 4 at batch 4. The baseline disagrees with itself
 between batch 1 and batch 4 on 3 of the 4 prompts, at exactly the same spots ("price" vs "Price",
 "on unicycle" vs "on a unicycle"), and the head's outputs are identical at both batch sizes.
 
 > **[Chart 2: per-position acceptance.]** Acceptance rate at draft positions 1 to k, by dataset,
 > for the chosen k (data: M3/M4 logs).
 
-**Full benchmark.** MT-Bench (first turns), HumanEval and GSM8K, thinking on, 1,024-token cap. To fit in days on the Spark, batch 1 and 4 use seeded subsets (16 and 32 prompts per dataset), each cell runs once instead of three times, and each server gets one short warm-up. Best draft length from the sweep: `{{BEST_K}}`.
+**Full benchmark.** MT-Bench (first turns), HumanEval and GSM8K, thinking on, 1,024-token cap. To fit in days on the Spark, batch 1 and 4 use seeded subsets (16 and 32 prompts per dataset), each cell runs once instead of three times, and each server gets one short warm-up. Best draft length from the sweep: k=3 as a single value, or k=4, 3 and 4 at batch 1, 4 and 16.
 
-{{M4_TABLE}}
+vLLM 0.34.0, BF16, greedy, thinking on, up to 1,024 output tokens, 1 repeat per cell. "Schedule" is k=4 at batch 1, k=3 at batches 2 to 4 and k=4 at batches 5 to 16.
+
+| Dataset | Batch | Prompts | Baseline tok/s | k=3 tok/s | Speedup | Schedule tok/s | Speedup | Accept len (schedule) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| GSM8K | 1 | 16 | 3.6 | 7.8 | 2.14x | 8.0 | 2.21x | 2.59 |
+| GSM8K | 4 | 32 | 12.9 | 24.0 | 1.86x | 24.1 | 1.87x | 2.37 |
+| GSM8K | 16 | 80 | 39.5 | 74.6 | 1.89x | 75.6 | 1.91x | 2.48 |
+| HumanEval | 1 | 16 | 3.7 | 7.3 | 1.98x | 7.4 | 2.03x | 2.37 |
+| HumanEval | 4 | 32 | 13.6 | 27.5 | 2.03x | 27.7 | 2.04x | 2.30 |
+| HumanEval | 16 | 80 | 47.1 | 87.9 | 1.87x | 91.0 | 1.93x | 2.42 |
+| MT-Bench | 1 | 16 | 3.6 | 5.8 | 1.60x | 5.8 | 1.61x | 1.86 |
+| MT-Bench | 4 | 32 | 13.1 | 21.1 | 1.61x | 21.1 | 1.61x | 1.81 |
+| MT-Bench | 16 | 80 | 45.3 | 69.5 | 1.54x | 69.6 | 1.54x | 1.89 |
+
+The 2x goal for batch 1 to 4 is met on HumanEval at both sizes and on GSM8K at batch 1. It is missed on GSM8K at batch 4 (1.87x) and on MT-Bench (1.61x).
 
 > **[Chart 3: speedup by batch size.]** Speedup over baseline at batch 1, 4 and 16 for MT-Bench,
 > HumanEval and GSM8K, with DFlash2 alongside (data: `runs/bench/spark-m4.jsonl`).
 
-**Equality.** {{EQUALITY_SUMMARY}}
+**Equality.** Token-level, batch-invariant mode, compared with the baseline at batch 16. Every output was token-identical, with 0 mismatches:
 
-**Against DFlash2** in the same vLLM build: {{DFLASH_SUMMARY}}
+| Head at batch | MT-Bench | HumanEval | GSM8K |
+|---:|---:|---:|---:|
+| 16 | 80/80 | 164/164 | 200/200 |
+| 4 | 16/16 | 16/16 | 16/16 |
+| 1 | 8/8 | 8/8 | 8/8 |
+
+The baseline at batch 1 also matched itself at batch 16 on 24 of 24 prompts in this mode.
+
+The speed runs use vLLM's default mode, which is not batch-invariant. There, 6% to 44% of the head's texts were identical to the baseline's. The baseline is no more consistent with itself: across batch sizes, its own texts were identical on 0 to 6 of 16 prompts (batch 1 vs 4 or 16) and 2 to 11 of 32 (batch 4 vs 16). Do not expect byte-identical text in default mode, with or without the head.
+
+**Against DFlash2** in the same vLLM build: Not finished. The first attempt failed at startup because no draft length was set. It was restarted on 2026-12-23 with k=7, the checkpoint's trained block size (8, including one verified token).
 
 ## What's next
 

@@ -16,7 +16,9 @@ methods:
   - {method: baseline}
   - {method: eagle3, num_speculative_tokens: [3, 4, 5, 6, 7]}
   # vLLM's built-in method is `dflash`; whether it loads this DFlash2 checkpoint is checked on day 1.
-  - {method: dflash, hf_id: ProCreations/Nanbeige4.3-33B-DFlash2, optional: true}
+  # k=7: the checkpoint is trained with block_size 8 = one verified anchor + 7 drafted tokens, and
+  # vLLM builds the block as 1 + num_speculative_tokens (which it requires for this checkpoint).
+  - {method: dflash, hf_id: ProCreations/Nanbeige4.3-33B-DFlash2, num_speculative_tokens: 7, label: dflash, optional: true}
 hardware:
   spark: {precision: bf16, gpu_memory_utilization: 0.70}  # unified memory, shared: never above 0.70
   h100:  {precision: fp8, gpu_memory_utilization: 0.90}

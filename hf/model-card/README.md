@@ -28,8 +28,8 @@ An EAGLE-3 draft head for [Nanbeige/Nanbeige4.3-33B](https://huggingface.co/Nanb
 (revision `df919e1e2cf077a22204c78b6c826bf3db18bc08`), trained with
 [vLLM speculators](https://github.com/vllm-project/speculators) 0.9.0 and served with vLLM 0.34.0.
 
-**Status:** v0, private. Sanity numbers only; the full benchmark (draft-length sweep, MT-Bench /
-HumanEval / GSM8K at batch 1, 4 and 16, token-level equality, DFlash2 comparison) is still running.
+**Status:** v0, private. The DGX Spark benchmark and the token-level equality check are complete; the
+DFlash2 comparison is still running.
 
 ## What it is
 
@@ -73,14 +73,14 @@ Notes:
   raises "A speculative model was provided, but `num_speculative_tokens` was not provided" if it is
   missing. The `speculative_tokens: 7` inside `config.json` is not used in this invocation. The head
   was trained for up to 7 steps, so any value from 1 to 7 is valid. Best k from the sweep:
-  `{{BEST_K}}`.
+  k=3 as a single value; per batch size, k=4 at batch 1, k=3 at batch 4 and k=4 at batch 16.
 - **Hub repo id as `model`.** vLLM 0.34.0 builds the draft `ModelConfig` from the `model` string the
   same way as for a target, so a Hub repo id works. Our own runs used a local path to the same
   files. While the repo is private you need a token with read access in the environment and
   `HF_HUB_OFFLINE` unset or `0`. Add `"revision": "<commit>"` to the speculative config to pin the
   head.
-- **Per-batch-size k (optional):** `"num_speculative_tokens_per_batch_size": [[1,1,k1],[2,4,k4],[5,16,k16]]`,
-  with `num_speculative_tokens` set to the largest k. It must start at batch 1.
+- **Per-batch-size k (optional):** `"num_speculative_tokens_per_batch_size": [[1,1,4],[2,4,3],[5,16,4]]`,
+  with `num_speculative_tokens` set to the largest k (4). It must start at batch 1.
 - **Check the log.** On startup vLLM should print
   `Using Eagle3 auxiliary layers from config: (2, 26, 49)`. If acceptance length comes out near 1.0,
   the tap layers or the vocab map are wrong.
@@ -125,11 +125,35 @@ the share of positions where draft steps 0..k were all correct.
 
 ### Full benchmark (DGX Spark, M4)
 
-{{M4_TABLE}}
+vLLM 0.34.0, BF16, greedy, thinking on, up to 1,024 output tokens, 1 repeat per cell. "Schedule" is k=4 at batch 1, k=3 at batches 2 to 4 and k=4 at batches 5 to 16.
+
+| Dataset | Batch | Prompts | Baseline tok/s | k=3 tok/s | Speedup | Schedule tok/s | Speedup | Accept len (schedule) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| GSM8K | 1 | 16 | 3.6 | 7.8 | 2.14x | 8.0 | 2.21x | 2.59 |
+| GSM8K | 4 | 32 | 12.9 | 24.0 | 1.86x | 24.1 | 1.87x | 2.37 |
+| GSM8K | 16 | 80 | 39.5 | 74.6 | 1.89x | 75.6 | 1.91x | 2.48 |
+| HumanEval | 1 | 16 | 3.7 | 7.3 | 1.98x | 7.4 | 2.03x | 2.37 |
+| HumanEval | 4 | 32 | 13.6 | 27.5 | 2.03x | 27.7 | 2.04x | 2.30 |
+| HumanEval | 16 | 80 | 47.1 | 87.9 | 1.87x | 91.0 | 1.93x | 2.42 |
+| MT-Bench | 1 | 16 | 3.6 | 5.8 | 1.60x | 5.8 | 1.61x | 1.86 |
+| MT-Bench | 4 | 32 | 13.1 | 21.1 | 1.61x | 21.1 | 1.61x | 1.81 |
+| MT-Bench | 16 | 80 | 45.3 | 69.5 | 1.54x | 69.6 | 1.54x | 1.89 |
+
+**DFlash2 comparison:** Not finished. The first attempt failed at startup because no draft length was set. It was restarted on 2026-12-23 with k=7, the checkpoint's trained block size (8, including one verified token).
 
 ### Greedy output equality (M4)
 
-{{EQUALITY_SUMMARY}}
+Token-level, batch-invariant mode, compared with the baseline at batch 16. Every output was token-identical, with 0 mismatches:
+
+| Head at batch | MT-Bench | HumanEval | GSM8K |
+|---:|---:|---:|---:|
+| 16 | 80/80 | 164/164 | 200/200 |
+| 4 | 16/16 | 16/16 | 16/16 |
+| 1 | 8/8 | 8/8 | 8/8 |
+
+The baseline at batch 1 also matched itself at batch 16 on 24 of 24 prompts in this mode.
+
+The speed runs use vLLM's default mode, which is not batch-invariant. There, 6% to 44% of the head's texts were identical to the baseline's. The baseline is no more consistent with itself: across batch sizes, its own texts were identical on 0 to 6 of 16 prompts (batch 1 vs 4 or 16) and 2 to 11 of 32 (batch 4 vs 16). Do not expect byte-identical text in default mode, with or without the head.
 
 ## How it was trained
 

@@ -21,7 +21,9 @@ methods:
   - {method: eagle3, schedule: from_pick, label: eagle3-sched}     # dropped if it is one k
   # Same-engine comparison; skipped if vLLM cannot load it. Adds ~13 h with 3 repeats, so the
   # runbook runs it last (or excludes it with --exclude dflash).
-  - {method: dflash, hf_id: ProCreations/Nanbeige4.3-33B-DFlash2, optional: true}
+  # k=7: the checkpoint is trained with block_size 8 = one verified anchor + 7 drafted tokens, and
+  # vLLM builds the block as 1 + num_speculative_tokens (which it requires for this checkpoint).
+  - {method: dflash, hf_id: ProCreations/Nanbeige4.3-33B-DFlash2, num_speculative_tokens: 7, label: dflash, optional: true}
 hardware:
   spark: {precision: bf16, gpu_memory_utilization: 0.70}
 estimate:
