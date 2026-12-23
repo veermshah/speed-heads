@@ -14,7 +14,7 @@ dependencies = [
 # Prompt sampling from the Hugging Face Hub (CPU only).
 data = [
     "datasets>=3.0,<5",
-    "huggingface_hub>=0.30,<2",
+    "huggingface_hub>=2.0,<3",
 ]
 dev = [
     "pytest>=8,<10",

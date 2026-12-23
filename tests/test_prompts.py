@@ -192,3 +192,31 @@ def test_wrong_tools_path_fails_loudly():
     d["sources"][3]["tools_field"] = "tool_specs"  # wrong column
     with pytest.raises(ValueError, match="tools_field"):
         build_prompt_set(MixConfig.from_dict(d), loader)
+
+
+def test_seeded_sample_spans_sources_and_nests():
+    from speed_heads.data.prompts import seeded_sample
+
+    rows = [{"id": f"{src}-{i}", "source": src} for src in "abcd" for i in range(50)]
+    small, big = seeded_sample(rows, 20, seed=1), seeded_sample(rows, 60, seed=1)
+    assert len(small) == 20 and len({r["source"] for r in small}) == 4
+    assert all(r in big for r in small)
+    assert [rows.index(r) for r in big] == sorted(rows.index(r) for r in big)
+    assert seeded_sample(rows, 20, seed=1) == small != seeded_sample(rows, 20, seed=2)
+    assert seeded_sample(rows, 999) == rows
+
+
+def test_normalize_tools_converts_opencode_shape():
+    from speed_heads.data.prompts import normalize_tools
+
+    schema = {"type": "object", "properties": {"cmd": {"type": "string"}}}
+    openai = {"type": "function", "function": {"name": "read", "parameters": {}}}
+    out = normalize_tools(
+        [{"id": "bash", "description": "run", "inputSchema": {"jsonSchema": schema}}, openai]
+    )
+    assert out[0] == {
+        "type": "function",
+        "function": {"name": "bash", "description": "run", "parameters": schema},
+    }
+    assert out[1] is openai
+    assert normalize_tools(None) is None

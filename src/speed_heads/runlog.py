@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import json
+import os
 import platform
 import shutil
 import socket
@@ -46,7 +47,8 @@ def git_sha(repo_dir: str | Path = ".") -> str:
         ).stdout.strip()
         return f"{sha}-dirty" if dirty else sha
     except (OSError, subprocess.CalledProcessError):
-        return "unknown"
+        # Unpacked source archives (e.g. on a rented pod) carry the sha in SH_GIT_SHA.
+        return os.environ.get("SH_GIT_SHA", "unknown")
 
 
 def package_versions(names: tuple[str, ...] = TRACKED_PACKAGES) -> dict[str, str]:
@@ -114,6 +116,23 @@ def append_jsonl(path: str | Path, record: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, sort_keys=True, default=str) + "\n")
+
+
+def repair_jsonl(path: str | Path) -> int:
+    """Cut a trailing partial line (left by a kill mid-write) so the file reads cleanly.
+
+    Returns the number of bytes removed. Only the tail after the last newline is touched.
+    """
+    path = Path(path)
+    if not path.exists():
+        return 0
+    data = path.read_bytes()
+    if not data or data.endswith(b"\n"):
+        return 0
+    keep = data.rfind(b"\n") + 1
+    with path.open("r+b") as f:
+        f.truncate(keep)
+    return len(data) - keep
 
 
 def read_jsonl(path: str | Path) -> list[dict[str, Any]]:

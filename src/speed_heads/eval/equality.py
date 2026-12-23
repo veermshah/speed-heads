@@ -91,13 +91,19 @@ def compare_runs(
     baseline: list[dict[str, Any]],
     candidate: list[dict[str, Any]],
     tie_eps: float = DEFAULT_TIE_EPS,
+    candidate_subset: bool = False,
 ) -> EqualityReport:
+    """Token-by-token comparison. With `candidate_subset`, the candidate may cover only part
+    of the baseline's prompts (a seeded sample, used on the Spark at batch 1 and 4) and
+    only those are compared; candidate ids missing from the baseline still fail."""
     base = {r["id"]: r for r in baseline}
     cand = {r["id"]: r for r in candidate}
     if len(base) != len(baseline):
         raise ValueError("duplicate ids in baseline run")
     if len(cand) != len(candidate):
         raise ValueError("duplicate ids in candidate run")
+    if candidate_subset:
+        base = {k: v for k, v in base.items() if k in cand}
 
     report = EqualityReport(tie_eps=tie_eps)
     report.missing_in_candidate = sorted(set(base) - set(cand))
@@ -124,3 +130,54 @@ def compare_runs(
             )
         )
     return report
+
+
+@dataclass
+class TextEqualityReport:
+    total: int = 0
+    exact: int = 0
+    mismatched_indices: list[int] = field(default_factory=list)
+    errors: int = 0
+
+    @property
+    def exact_rate(self) -> float:
+        return self.exact / self.total if self.total else 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "total": self.total,
+            "exact": self.exact,
+            "exact_rate": self.exact_rate,
+            "errors": self.errors,
+            "mismatched_indices": self.mismatched_indices,
+        }
+
+
+def compare_bench_texts(base_raw: dict[str, Any], cand_raw: dict[str, Any]) -> TextEqualityReport:
+    """Compare generated texts of two `vllm bench serve --save-detailed` results.
+
+    A secondary, free check on the served path: both runs used the same prompt file, seed
+    and num_prompts, so request i is the same prompt in both (checked via input_lens).
+    These runs are not batch-invariant, so a flip here is not by itself a failure; the
+    token-level check (dump_greedy + compare_runs) is the headline.
+    """
+    a, b = base_raw.get("generated_texts"), cand_raw.get("generated_texts")
+    if a is None or b is None:
+        raise ValueError("results lack generated_texts (run with --save-detailed)")
+    if len(a) != len(b):
+        raise ValueError(f"different request counts: {len(a)} vs {len(b)}")
+    if base_raw.get("input_lens") != cand_raw.get("input_lens"):
+        raise ValueError("input_lens differ: the runs did not send the same prompts in order")
+    rep = TextEqualityReport()
+    errs_a = base_raw.get("errors") or [""] * len(a)
+    errs_b = cand_raw.get("errors") or [""] * len(b)
+    for i, (x, y) in enumerate(zip(a, b, strict=True)):
+        if errs_a[i] or errs_b[i]:
+            rep.errors += 1
+            continue
+        rep.total += 1
+        if x == y:
+            rep.exact += 1
+        else:
+            rep.mismatched_indices.append(i)
+    return rep

@@ -53,3 +53,28 @@ def test_text_matching_ids_strips_duplicate_bos():
     assert text_matching_ids("hello", "<s>", encode, ref) == "hello"
     with pytest.raises(ValueError):
         text_matching_ids("bye", "<s>", encode, ref)
+
+
+def test_as_token_ids_handles_batch_encoding():
+    from speed_heads.bench.eval_prompts import as_token_ids
+
+    assert as_token_ids({"input_ids": [1, 2], "attention_mask": [1, 1]}) == [1, 2]
+    assert as_token_ids([[3, 4]]) == [3, 4]
+    assert as_token_ids((5, 6)) == [5, 6]
+    with pytest.raises(TypeError):
+        as_token_ids(["input_ids", "attention_mask"])  # list() of a BatchEncoding
+
+
+def test_checked_prompt_and_render_with_ids():
+    from speed_heads.bench.eval_prompts import checked_prompt
+
+    def encode_plain(s):  # BOS text "<s>" maps to id 1, no BOS added
+        return [1 if w == "<s>" else len(w) for w in s.replace("<s>", " <s> ").split()]
+
+    assert checked_prompt("<s>hello", encode_plain, [1, 5]) == ("<s>hello", [1, 5])
+    with pytest.raises(ValueError):
+        checked_prompt("hello", encode_plain, [1, 5])
+    rows = render_items(
+        [{"id": "x", "user": "hi"}], lambda m, t: ("<s>" + m[0]["content"], [1, 2]), True, 8
+    )
+    assert rows == [{"id": "x", "prompt": "<s>hi", "prompt_token_ids": [1, 2], "output_tokens": 8}]

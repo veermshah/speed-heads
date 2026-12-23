@@ -28,3 +28,19 @@ def test_truncation_and_drops():
     rows, _ = to_speculator_rows([REC], seq_length=42, min_valid_tokens=4)
     assert [r["id"] for r in rows] == ["wc-1-t0"]  # turn 1 context too long
     assert all(len(r["input_ids"]) == len(r["loss_mask"]) <= 42 for r in rows)
+
+
+def test_token_budget_is_seeded_nested_and_respected():
+    from speed_heads.data.speculator_format import BYTES_PER_TOKEN_NANBEIGE, within_token_budget
+
+    rows = [
+        {"id": f"r{i}", "input_ids": [0] * (10 + i), "domain": "chat" if i % 2 else "code"}
+        for i in range(40)
+    ]
+    small, s = within_token_budget(rows, 200, seed=1)
+    big, b = within_token_budget(rows, 400, seed=1)
+    assert s["total_tokens"] <= 200 and b["total_tokens"] <= 400
+    assert {r["id"] for r in small} <= {r["id"] for r in big}
+    assert within_token_budget(rows, 200, seed=1)[0] == small
+    assert s["est_hidden_state_bytes"] == s["total_tokens"] * BYTES_PER_TOKEN_NANBEIGE
+    assert sum(s["tokens_by_domain"].values()) == s["total_tokens"]

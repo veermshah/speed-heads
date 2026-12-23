@@ -1,0 +1,68 @@
+## torch/vllm: torch.__version__ torch.version.cuda cuda_available capability vllm.__version__
+2.14.0+cu130 13.0 True (12, 1) 0.34.0
+
+## nvidia-smi
+Sat Nov 28 20:19:01 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 580.178.04             Driver Version: 580.178.04     CUDA Version: 13.0     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GB10                    On  |   0000000F:01:00.0  On |                  N/A |
+| N/A   46C    P0             12W /  N/A  | Not Supported          |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|    0   N/A  N/A            2811      G   /usr/lib/xorg/Xorg                       86MiB |
+|    0   N/A  N/A            3145    C+G   ...c/gnome-remote-desktop-daemon        254MiB |
+|    0   N/A  N/A            3338      G   /usr/bin/gnome-shell                    123MiB |
+|    0   N/A  N/A            3984      C   python3                                 170MiB |
+|    0   N/A  N/A            4049      C   /usr/local/bin/python3                  274MiB |
++-----------------------------------------------------------------------------------------+
+
+## free -g
+               total        used        free      shared  buff/cache   available
+Mem:             121           9         102           0          11         112
+Swap:              0           0           0
+
+## df -h ~/projects/veer/speed-heads
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p2  3.7T  592G  3.0T  17% /
+
+## M2 preflight 2026-11-30T12:59:11-06:00
+Mon Nov 30 12:59:11 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 580.178.04             Driver Version: 580.178.04     CUDA Version: 13.0     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GB10                    On  |   0000000F:01:00.0  On |                  N/A |
+| N/A   45C    P0             11W /  N/A  | Not Supported          |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|    0   N/A  N/A            2811      G   /usr/lib/xorg/Xorg                       94MiB |
+|    0   N/A  N/A            3145    C+G   ...c/gnome-remote-desktop-daemon        254MiB |
+|    0   N/A  N/A            3338      G   /usr/bin/gnome-shell                    124MiB |
+|    0   N/A  N/A            3984      C   python3                                 170MiB |
+|    0   N/A  N/A            4049      C   /usr/local/bin/python3                  311MiB |
++-----------------------------------------------------------------------------------------+
+               total        used        free      shared  buff/cache   available
+Mem:             121          11          67           0          43         109
+Swap:              0           0           0
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p2  3.7T  790G  2.8T  23% /

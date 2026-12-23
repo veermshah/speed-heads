@@ -50,10 +50,17 @@ def check_equality(argv: list[str] | None = None) -> int:
         help="top-2 logprob gap below which a flip counts as a near-tie; calibrate from the "
         "noise-floor run",
     )
+    p.add_argument(
+        "--subset",
+        action="store_true",
+        help="the candidate covers a sample of the baseline's prompts; compare only those",
+    )
     p.add_argument("--out", help="write the full report as JSON")
     args = p.parse_args(argv)
 
-    report = compare_runs(read_jsonl(args.baseline), read_jsonl(args.candidate), args.tie_eps)
+    report = compare_runs(
+        read_jsonl(args.baseline), read_jsonl(args.candidate), args.tie_eps, args.subset
+    )
     d = report.to_dict()
     if args.out:
         Path(args.out).write_text(json.dumps(d, indent=2))
@@ -66,18 +73,29 @@ def check_equality(argv: list[str] | None = None) -> int:
 
 
 def make_tables(argv: list[str] | None = None) -> int:
-    from speed_heads.report.tables import markdown_table
+    from speed_heads.report.tables import markdown_table, merge_equality
 
     p = argparse.ArgumentParser(description="Render results tables from benchmark JSONL logs.")
     p.add_argument("--results", nargs="+", required=True, help="JSONL files or globs")
+    p.add_argument(
+        "--equality",
+        nargs="*",
+        default=[],
+        help="equality JSONL (scripts/bench/check_bench_equality.py) to fill the match column",
+    )
     p.add_argument("--out", help="write markdown here instead of stdout")
     args = p.parse_args(argv)
 
-    records = []
-    for pattern in args.results:
-        paths = sorted(glob.glob(pattern)) or [pattern]
-        for path in paths:
-            records.extend(read_jsonl(path))
+    def load(patterns):
+        rows = []
+        for pattern in patterns:
+            for path in sorted(glob.glob(pattern)) or [pattern]:
+                rows.extend(read_jsonl(path))
+        return rows
+
+    records = load(args.results)
+    if args.equality:
+        records = merge_equality(records, load(args.equality))
     table = markdown_table(records)
     if args.out:
         Path(args.out).write_text(table)

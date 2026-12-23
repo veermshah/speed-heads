@@ -90,7 +90,8 @@ sources:
 
   - name: opencode_agentic_general
     hf_id: nvidia/Nemotron-SFT-OpenCode-v1
-    split: general                                                       # VERIFY
+    split: general
+    data_files: general/*.jsonl   # read with json.loads: messages[].content mixes str/list (pyarrow fails)
     prompt_field: "messages[role=user][0].content"
     system_field: "messages[role=system][0].content"
     tools_field: tools                                                   # VERIFY
@@ -102,7 +103,9 @@ sources:
 
   - name: opencode_agentic_bash
     hf_id: nvidia/Nemotron-SFT-OpenCode-v1
-    split: bash_only_tool                                                # VERIFY
+    split: bash_only_tool
+    data_files: bash_only_tool/*.jsonl   # read with json.loads (same mixed-type content)
+    oversample: 8.0   # 96,875 rows but only 7,977 unique prompts (90% also in general); 2.0 left 1,465 of 1,500
     prompt_field: "messages[role=user][0].content"
     system_field: "messages[role=system][0].content"
     tools_field: tools
@@ -115,6 +118,7 @@ sources:
   - name: nemotron_tool_calling
     hf_id: nvidia/Nemotron-SFT-Agentic-v2
     split: tool_calling
+    data_files: data/tool_calling.jsonl   # read with json.loads: tools[] param defaults mix str/number
     prompt_field: "messages[role=user][0].content"
     system_field: "messages[role=system][0].content"
     tools_field: tools                                                   # VERIFY
