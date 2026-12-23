@@ -1,7 +1,6 @@
 # Licenses: models and datasets
 
-Owner: Writer. Updated 2026-12-22. PLAN.md section 5 requires this file. Dataset licenses were
-read from Hub card metadata and card text on 2026-11-28 (`docs/data/prompt-mix.md`); revisions are
+Updated 2026-12-23. Dataset licenses were read from Hub card metadata and card text on 2026-11-28 (`docs/data/prompt-mix.md`); revisions are
 pinned in `configs/data/prompt_mix.lock.yaml` once resolved.
 
 ## Models
@@ -10,7 +9,7 @@ pinned in `configs/data/prompt_mix.lock.yaml` once resolved.
 |---|---|---|---|
 | `Nanbeige/Nanbeige4.3-33B` @ `df919e1e2cf077a22204c78b6c826bf3db18bc08` | Target; generated every training response | Apache-2.0 | Released 2026-10-25. |
 | `Nanbeige/Nanbeige4.3-33B-FP8` | Planned for H100 batch-16 runs | not checked yet | Not used yet. Check the card before the H100 runs. |
-| `veermshah/Nanbeige4.3-33B-EAGLE3` (this project's head) | Output | Apache-2.0 | Private. Weights trained only on Nanbeige outputs for the prompts below. |
+| `veermshah/Nanbeige4.3-33B-EAGLE3` (this project's head) | Output | Apache-2.0 | Weights trained only on Nanbeige outputs for the prompts below. |
 | `ProCreations/Nanbeige4.3-33B-DFlash2` | Comparison only (M4) | Apache-2.0 (card metadata) | Downloaded and run, never trained on. |
 
 Software: vLLM 0.34.0 and speculators 0.9.0 are Apache-2.0.

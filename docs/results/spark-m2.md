@@ -1,7 +1,7 @@
 # Spark M2: hidden states and head v0 training (2026-11-30 to 2026-12-22)
 
-Status: **complete.** Benchmarks are in [spark-m3-m4.md](spark-m3-m4.md). This follows
-docs/spark-m2-instruction.md on the DGX Spark (GB10). Every number below is computed from the run
+Status: **complete.** Benchmarks are in [spark-m3-m4.md](spark-m3-m4.md). This covers
+the M2 run on the DGX Spark (GB10). Every number below is computed from the run
 logs and output files named next to it.
 
 ## Step 1: preflight (`env/spark.hw.txt`, "M2 preflight 2026-11-30T12:59:11-06:00")

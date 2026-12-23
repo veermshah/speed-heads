@@ -94,8 +94,7 @@ repo also ships a fast one. Before training on 25M tokens we compared them on 21
 steps 0..k are all correct: 0.594, 0.359, 0.224, 0.143 for k = 0 to 3. Gains between the second
 and third epoch were small (step-0 accuracy 0.582 to 0.594).
 
-> **[Chart 1: training curve.]** Validation step-0 to step-6 accuracy and validation loss by
-> epoch (data: `docs/results/spark-m2.md`, W&B run).
+![Share of positions where 1 to 7 draft tokens in a row are all correct, after each training epoch](img/training.png)
 
 **Sanity run.** 4 GSM8K prompts, 128 output tokens, k=3, thinking on, 1 repeat:
 
@@ -111,8 +110,7 @@ batch-invariant, the texts differed on 1 of 4 prompts at batch 1 and 2 of 4 at b
 between batch 1 and batch 4 on 3 of the 4 prompts, at exactly the same spots ("price" vs "Price",
 "on unicycle" vs "on a unicycle"), and the head's outputs are identical at both batch sizes.
 
-> **[Chart 2: per-position acceptance.]** Acceptance rate at draft positions 1 to k, by dataset,
-> for the chosen k (data: M3/M4 logs).
+![Acceptance rate at draft positions 1 to 4 for math, code and chat, at batch 1 with k=4](img/acceptance.png)
 
 **Full benchmark.** MT-Bench (first turns), HumanEval and GSM8K, thinking on, 1,024-token cap. To fit in days on the Spark, batch 1 and 4 use seeded subsets (16 and 32 prompts per dataset), each cell runs once instead of three times, and each server gets one short warm-up. Best draft length from the sweep: k=3 as a single value, or k=4, 3 and 4 at batch 1, 4 and 16.
 
@@ -132,8 +130,7 @@ vLLM 0.34.0, BF16, greedy, thinking on, up to 1,024 output tokens, 1 repeat per 
 
 The 2x goal for batch 1 to 4 is met on HumanEval at both sizes and on GSM8K at batch 1. It is missed on GSM8K at batch 4 (1.87x) and on MT-Bench (1.61x).
 
-> **[Chart 3: speedup by batch size.]** Speedup over baseline at batch 1, 4 and 16 for MT-Bench,
-> HumanEval and GSM8K, with DFlash2 alongside (data: `runs/bench/spark-m4.jsonl`).
+![Speedup over plain decoding for this head and DFlash2, by dataset and batch size](img/speedup.png)
 
 **Equality.** Token-level, batch-invariant mode, compared with the baseline at batch 16. Every output was token-identical, with 0 mismatches:
 
@@ -157,4 +154,3 @@ The speed runs use vLLM's default mode, which is not batch-invariant. There, 6% 
 - **A better head.** The EAGLE 3.1 and speculators-default ablation arms, more varied data, and
   longer contexts. Epoch 3 suggests more of the same data won't help much.
 - **Upstream.** A vLLM recipe entry for Nanbeige4.3-33B with the head.
-- **Publishing** the head, scripts and benchmark logs once the full tables are in.

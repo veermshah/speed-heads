@@ -76,8 +76,7 @@ Notes:
   k=3 as a single value; per batch size, k=4 at batch 1, k=3 at batch 4 and k=4 at batch 16.
 - **Hub repo id as `model`.** vLLM 0.34.0 builds the draft `ModelConfig` from the `model` string the
   same way as for a target, so a Hub repo id works. Our own runs used a local path to the same
-  files. While the repo is private you need a token with read access in the environment and
-  `HF_HUB_OFFLINE` unset or `0`. Add `"revision": "<commit>"` to the speculative config to pin the
+  files. Leave `HF_HUB_OFFLINE` unset or `0` for the first download. Add `"revision": "<commit>"` to the speculative config to pin the
   head.
 - **Per-batch-size k (optional):** `"num_speculative_tokens_per_batch_size": [[1,1,4],[2,4,3],[5,16,4]]`,
   with `num_speculative_tokens` set to the largest k (4). It must start at batch 1.
