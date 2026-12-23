@@ -1,6 +1,6 @@
 # An EAGLE-3 draft head for Nanbeige4.3-33B on a DGX Spark
 
-*Draft, 2026-12-23. The DFlash2 comparison is still running.*
+*2026-12-23*
 
 ## The problem: one token per trip through memory
 
@@ -144,7 +144,25 @@ The baseline at batch 1 also matched itself at batch 16 on 24 of 24 prompts in t
 
 The speed runs use vLLM's default mode, which is not batch-invariant. There, 6% to 44% of the head's texts were identical to the baseline's. The baseline is no more consistent with itself: across batch sizes, its own texts were identical on 0 to 6 of 16 prompts (batch 1 vs 4 or 16) and 2 to 11 of 32 (batch 4 vs 16). Do not expect byte-identical text in default mode, with or without the head.
 
-**Against DFlash2** in the same vLLM build: Not finished. The first attempt failed at startup because no draft length was set. It was restarted on 2026-12-23 with k=7, the checkpoint's trained block size (8, including one verified token).
+**Against DFlash2.** This head was faster in all nine cells, by 3% (GSM8K, batch 4) to 22% (HumanEval, batch 4). Speedups are over the same baseline, with the same prompts and vLLM build:
+
+| Dataset | Batch | This head | DFlash2 | Accept len (head) | Accept len (DFlash2) |
+|---|---:|---:|---:|---:|---:|
+| GSM8K | 1 | 2.21x | 1.93x | 2.59 | 2.17 |
+| GSM8K | 4 | 1.87x | 1.81x | 2.37 | 2.08 |
+| GSM8K | 16 | 1.91x | 1.63x | 2.48 | 2.07 |
+| HumanEval | 1 | 2.03x | 1.82x | 2.37 | 2.04 |
+| HumanEval | 4 | 2.04x | 1.68x | 2.30 | 2.02 |
+| HumanEval | 16 | 1.93x | 1.69x | 2.42 | 2.07 |
+| MT-Bench | 1 | 1.61x | 1.43x | 1.86 | 1.59 |
+| MT-Bench | 4 | 1.61x | 1.36x | 1.81 | 1.60 |
+| MT-Bench | 16 | 1.54x | 1.37x | 1.89 | 1.64 |
+
+Read this with care:
+
+- One run per cell, so the 3% gap on GSM8K at batch 4 may be noise.
+- Our draft lengths were tuned on the Spark (k=4, 3 and 4). [DFlash2](https://huggingface.co/ProCreations/Nanbeige4.3-33B-DFlash2) ran only at k=7, the length it was trained for; shorter lengths were not tried.
+- DFlash2's card documents SGLang and exllamav3, not vLLM. It reports 1.76x overall at batch 1 in SGLang on an RTX PRO 6000, on different prompts. This compares the two in vLLM on a DGX Spark only.
 
 ## What's next
 
